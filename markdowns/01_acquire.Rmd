@@ -12,17 +12,17 @@ params:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
-## Source 1: Articles on Older Songs (LLM Structured Extraction)
+## Supporting Research: Published Articles on Older Songs
 
 **Team member:** Elizabeth
 
-**Sources:** Articles discussing the resurgence of older songs, including material related to Guy Zapoleon's Radio Theory, Strauss–Howe Generational Theory, and Matt Bailey's Generational Music Cycle Framework.
+**Sources:** Published reporting on older songs that returned to the Hot 100.
 
-**What one row is:** One claim or observation extracted from a specific article, including its source, publication date (if available), and supporting evidence.
+**Fields:** Article URL, reported comeback period, and documented trigger when available.
 
-**Purpose:** Explore possible explanations for why older songs become popular again, including nostalgia, generational preferences, and recurring music trends.
+**Purpose:** Provide context for individual comebacks in the project *Are Older Songs More Popular Today?*
 
-## Source 2: MusicBrainz (API)
+## Source 1: MusicBrainz (API)
 
 **Team member:** Zina
 
@@ -36,7 +36,7 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 
 Use **Knit** to render the acquisition workflow with the network requests disabled. The historical examples in Steps 1–6 are shown for reference.
 
-To fetch fresh candidate recordings, use **Knit with Parameters** and enable `run_musicbrainz`, or run **Load packages** and **Steps 7–9** individually in RStudio. The batch expects `../data/raw/resurged_songs.csv` relative to the notebook folder. A successful batch writes `../data/raw/musicbrainz_multiple_songs.csv`. A failed request can stop the batch before it writes the file, so check the output date before using it.
+To fetch fresh candidate recordings, use **Knit with Parameters** and enable `run_musicbrainz`, or run **Load packages** and **Steps 7–9** individually in RStudio. The batch expects `../data/processed/billboard_older_song_candidates.csv` relative to the notebook folder. A successful batch writes `../data/raw/musicbrainz_billboard_candidates.csv`. A failed request can stop the batch before it writes the file, so check the output date before using it.
 
 ### Load packages
 
@@ -260,12 +260,15 @@ writeLines(
 
 ```{r, eval=params$run_musicbrainz}
 test_songs <- read_csv(
-  "../data/raw/resurged_songs.csv",
-  show_col_types = FALSE
+  "../data/processed/billboard_older_song_candidates.csv",
+  col_types = cols_only(
+    song_title = col_character(),
+    artist_name = col_character()
+  )
 ) |>
   transmute(
-    song_title = trimws(gsub("[“”]", "", Song)),
-    artist = trimws(Artist)
+    song_title = trimws(song_title),
+    artist = trimws(artist_name)
   ) |>
   filter(
     !is.na(song_title), song_title != "",
@@ -273,7 +276,7 @@ test_songs <- read_csv(
   ) |>
   distinct()
 
-test_songs
+print(test_songs, n = Inf)
 ```
 
 ### Step 8: Retrieve Recording Information for Each Song
@@ -286,9 +289,16 @@ search_musicbrainz <- function(song_title, artist) {
   Sys.sleep(1.1)
 
   # Build the search query
+  escape_phrase <- function(x) {
+    chars <- strsplit(x, "", fixed = TRUE)[[1]]
+    paste0(ifelse(chars %in% c(intToUtf8(92), '"'),
+                  paste0(intToUtf8(92), chars), chars), collapse = "")
+  }
+
+  # Escape embedded quotes in Billboard credits.
   search_query <- paste0(
-    'recording:"', song_title,
-    '" AND artist:"', artist, '"'
+    'recording:"', escape_phrase(song_title),
+    '" AND artist:"', escape_phrase(artist), '"'
   )
 
   # Request recording information
@@ -325,6 +335,7 @@ search_musicbrainz <- function(song_title, artist) {
         searched_title = song_title,
         searched_artist = artist,
         title = x$title,
+        
         recording_id = x$id,
         first_release_date = if (
           is.null(x[["first-release-date"]])
@@ -344,8 +355,10 @@ search_musicbrainz <- function(song_title, artist) {
 ### Step 9: Collect and Save Multiple Song Results
 
 ```{r, eval=params$run_musicbrainz}
+dir.create("../data/raw", recursive = TRUE, showWarnings = FALSE)
+
 cache_path <- "../data/raw/musicbrainz_search_cache.rds"
-output_path <- "../data/raw/musicbrainz_multiple_songs.csv"
+output_path <- "../data/raw/musicbrainz_billboard_candidates.csv"
 
 search_cache <- if (file.exists(cache_path)) {
   readRDS(cache_path)
@@ -373,7 +386,36 @@ for (i in seq_len(nrow(test_songs))) {
   saveRDS(search_cache, cache_path)
 }
 
-all_song_results <- bind_rows(search_cache[song_keys])
+retry_artists <- c(
+  "Umbrella" = "Rihanna",
+  "Baby" = "Justin Bieber",
+  "Confident" = "Justin Bieber",
+  "The Star Spangled Banner" = "Whitney Houston"
+)
+
+batch_results <- search_cache[song_keys]
+for (i in which(vapply(batch_results, nrow, integer(1)) == 0L)) {
+  pair <- test_songs[i, ]
+  lead_artist <- unname(retry_artists[pair$song_title])
+  if (is.na(lead_artist)) next
+
+  retry_key <- paste(lead_artist, pair$song_title, sep = " | ")
+  if (!retry_key %in% names(search_cache)) {
+    search_cache[[retry_key]] <- search_musicbrainz(pair$song_title, lead_artist)
+    saveRDS(search_cache, cache_path)
+  }
+
+  retry_result <- search_cache[[retry_key]]
+  if (nrow(retry_result) > 0L) {
+    batch_results[[i]] <- retry_result |>
+      mutate(searched_artist = pair$artist, lookup_artist = lead_artist)
+  }
+}
+
+cat("Song–artist pairs with no recording results:\n")
+print(test_songs[vapply(batch_results, nrow, integer(1)) == 0L, ], n = Inf)
+
+all_song_results <- bind_rows(batch_results)
 
 if (nrow(all_song_results) == 0L) {
   stop("No candidate searches returned recordings. The CSV was not updated.")
@@ -401,23 +443,151 @@ write_csv(all_song_results, output_path)
 
 ### Next steps
 
-Verify the original recording IDs and release dates or years for the four pilot songs, then continue in the agreed screening order. Match each verified recording to its documented Hot 100 resurgence and calculate its age at the first chart week of that run.
+Review the MusicBrainz candidates against the original release of the recording that charted. Check featured credits and distinguish original recordings from alternative versions and later reissues. The retry output keeps the Billboard credit in `searched_artist` and records the lead artist used for the retry in `lookup_artist`.
 
-## Source 3: Billboard Hot 100 (web scraping)
+Add reviewed dates to the existing `release_date` column in `data/processed/billboard_older_song_candidates.csv`. Match on Westin's exact song and artist fields and repeat each reviewed date across its chart weeks. Preserve the precision you can verify and leave unresolved dates blank. The comeback sample uses releases from 1990 onward that were at least 10 years old when their verified chart run began.
+
+## Source 2: Billboard Hot 100 (Web Scraping)
 
 **Team member:** Westin
 
-**Source:** https://www.billboard.com/charts/hot-100/1990-01-06/
+**Source:** https://www.billboard.com/charts/hot-100/
 
-**What one row is:** One song appearing on the Billboard Hot 100 for a particular chart week, including its rank, title, and artist.
+**Acquisition method:** Web scraping in R using `rvest`, `dplyr`, `readr`, and `stringr`.
 
-**Purpose:** Collect historical chart information to examine whether older songs appear on popular music charts over time.
+**Requested chart coverage:** January 6, 1990 through November 7, 2026. Actual coverage depends on the successfully acquired weeks.
 
-## Save the raw data
+**What one row is:** One song's appearance on the Hot 100 during a particular chart week.
 
-Each team member should save their acquired data to
-`../data/raw/` as a separate file.
+**Variables:** `chart_date`, `chart_position`, `song_title`, and `artist_name`.
 
-The raw files will be used during the cleaning,
-merging, and validation stages of the project.
+**Purpose:** Examine historical chart performance and identify potential older-song resurgences over time.
 
+### Acquisition workflow
+
+Westin's separate notebook, *Billboard scrape post office*, documents how weekly charts are requested, how song titles and artist credits are extracted, how 100 entries are checked, and how individual weekly CSVs are saved and combined. The scraping loop is not executed by this notebook.
+
+### Read the acquired chart history
+
+```{r read-billboard}
+library(dplyr)
+library(readr)
+
+billboard <- read_csv(
+  "../data/processed/billboard_combined.csv",
+  col_types = cols_only(
+    chart_date = col_date(),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+
+billboard |>
+  summarise(
+    total_rows = n(),
+    chart_weeks = n_distinct(chart_date),
+    earliest_chart = min(chart_date),
+    latest_chart = max(chart_date)
+  )
+
+expected_weeks <- seq.Date(
+  as.Date("1990-01-06"), as.Date("2026-11-07"), by = "week"
+)
+
+coverage <- tibble(chart_date = expected_weeks) |>
+  left_join(
+    billboard |> count(chart_date, name = "entries"),
+    by = "chart_date"
+  ) |>
+  mutate(entries = coalesce(entries, 0L))
+
+coverage |>
+  summarise(
+    expected_weeks = n(),
+    complete_weeks = sum(entries == 100L),
+    missing_weeks = sum(entries == 0L),
+    other_incomplete_weeks = sum(entries != 0L & entries != 100L)
+  )
+```
+
+### Read older-song candidates
+
+```{r read-billboard-candidates}
+billboard_candidates <- read_csv(
+  "../data/processed/billboard_older_song_candidates.csv",
+  col_types = cols(.default = col_character())
+)
+
+billboard_candidates |>
+  summarise(
+    candidate_rows = n(),
+    unique_songs = n_distinct(song_title, artist_name)
+  )
+```
+
+The candidate file uses earlier observed chart appearances to identify potential resurgences. MusicBrainz provides recording release information to establish the age of each song. The candidate file is not a complete census of older songs on the chart.
+
+### Source limitations
+
+- The earliest observed chart appearance is not necessarily the original release date.
+- Chart history before 1990 is unavailable in this dataset.
+- Missing chart weeks can affect the identification of consecutive runs.
+- Chart positions describe relative chart performance, not absolute listener counts.
+- Changes in Billboard chart methodology over time may affect historical comparisons.
+
+## Source 3: Google Trends (CSV Exports)
+
+**Team member:** Elizabeth
+
+**Source:** https://trends.google.com/trends/
+
+**Acquisition method:** Download Interest Over Time CSV exports.
+
+**Geography:** United States.
+
+**Requested period:** 2004 onward.
+
+**Frequency:** Monthly.
+
+**What one row is:** One month of relative search interest for a selected song or query.
+
+**Purpose:** Examine search interest before, during, and after chart resurgences.
+
+### Document and retain exports
+
+Save the original exports in `../data/raw/google_trends/`. Record each query or topic, geography, time range, search type, and export date. Match the pilot exports to the current candidate sample by song and artist, rather than assuming the old case IDs are interchangeable. Acquire additional exports for the revised sample as needed.
+
+```{r trends-inventory}
+trends_files <- list.files(
+  "../data/raw/google_trends",
+  pattern = "[.]csv$",
+  full.names = FALSE
+)
+
+tibble(file_name = trends_files)
+```
+
+The cleaning stage will standardize the monthly date and relative search interest columns and attach the appropriate song and artist identifiers.
+
+### Source limitations
+
+- The index ranges from 0 to 100, with 100 representing peak relative interest within the selected query and period.
+- A zero can indicate insufficient data.
+- Independently normalized exports do not represent directly comparable search volumes across songs.
+- Search interest does not measure streams, sales, or unique listeners.
+- Coverage from 2004 onward limits comparisons with earlier chart appearances.
+
+## Acquisition outputs and next steps
+
+| Source | Files | Next step |
+|---|---|---|
+| MusicBrainz | `data/raw/musicbrainz_billboard_candidates.csv` | Review recording matches and release dates |
+| Billboard | `data/processed/billboard_combined.csv`, `data/processed/billboard_older_song_candidates.csv` | Merge release dates and reconstruct chart runs |
+| Google Trends | `data/raw/google_trends/*.csv` | Standardize and match monthly search-interest series |
+
+Preserve raw files and document changes in the cleaning notebook. Run `02_clean.Rmd`, `03_merge.Rmd`, and `04_validate.Rmd` in sequence.
+
+To address *Are Older Songs More Popular Today?*, compare older-song chart representation across time using consistent definitions and observed chart coverage. The candidate sample and search-interest series provide descriptive evidence about selected comebacks; they cannot alone establish a trend for all older songs.

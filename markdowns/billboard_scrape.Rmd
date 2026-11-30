@@ -1,11 +1,10 @@
 ---
-
 title: "Billboard scrape post office"
-output: html_document
 date: "2026-11-11"
+output: html_document
 ---
 
-##load packages
+## Load packages
 ```{r}
 library(rvest)
 library(dplyr)
@@ -13,7 +12,7 @@ library(readr)
 library(stringr)
 ```
 
-##Generate Chart Dates
+## Generate Chart Dates
 ```{r}
 chart_dates <- seq.Date(
   from = as.Date("1990-01-06"),
@@ -188,4 +187,3 @@ file.exists(
 )
 
 ```
-

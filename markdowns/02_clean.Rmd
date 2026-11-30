@@ -7,82 +7,274 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
-```
-
-## Read the raw MusicBrainz results
-
-Run this notebook after Step 9 of `01_acquire.Rmd` completes and updates `musicbrainz_multiple_songs.csv`.
-
-```{r read-musicbrainz}
 library(dplyr)
 library(readr)
 
+knitr::opts_chunk$set(echo = TRUE, message = FALSE)
+```
+
+## Read the inputs
+
+Run this notebook after Step 9 of `01_acquire.Rmd` writes
+`musicbrainz_billboard_candidates.csv`. The MusicBrainz file has one row per returned recording. Westin's Billboard file has one row per chart appearance and supplies the full list of song–artist pairs to check.
+
+```{r read-inputs}
 musicbrainz <- read_csv(
-  "../data/raw/musicbrainz_multiple_songs.csv",
+  "../data/raw/musicbrainz_billboard_candidates.csv",
   col_types = cols(
-    searched_title = col_character(),
-    searched_artist = col_character(),
-    title = col_character(),
-    recording_id = col_character(),
-    first_release_date = col_character(),
+    .default = col_character(),
     release_year = col_integer()
   )
 )
+
+billboard <- read_csv(
+  "../data/processed/billboard_older_song_candidates.csv",
+  col_types = cols_only(
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+stop_for_problems(musicbrainz)
+stop_for_problems(billboard)
+
+billboard_pairs <- billboard |>
+  transmute(
+    searched_title = trimws(song_title),
+    searched_artist = trimws(artist_name)
+  ) |>
+  filter(
+    !is.na(searched_title), searched_title != "",
+    !is.na(searched_artist), searched_artist != ""
+  ) |>
+  distinct()
 
 glimpse(musicbrainz)
 ```
 
 ## Standardize text and check duplicates
 
-Treat each combination of searched title, searched artist, and recording ID as one candidate match. Keep distinct recording IDs for the same search so they can be reviewed against the original release.
+A candidate match is identified by the searched title, searched artist, and MusicBrainz recording ID. Distinct IDs can represent different versions of a song and are retained for review. Keep the release date as text so year-only and month-only dates retain their original precision.
 
 ```{r check-musicbrainz}
 musicbrainz_standardized <- musicbrainz |>
-  mutate(
-    across(
-      c(searched_title, searched_artist, title, recording_id),
-      trimws
-    )
-  )
+  mutate(across(where(is.character), ~ na_if(trimws(.x), "")))
 
 duplicate_matches <- musicbrainz_standardized |>
   count(searched_title, searched_artist, recording_id, name = "rows") |>
-  filter(rows > 1)
+  filter(rows > 1L)
 
 duplicate_matches
 ```
 
 ## Clean and summarize the candidate recordings
 
+If multiple rows have the same candidate key, prefer a row with a reported release date. The duplicate table above identifies the keys to check if source rows disagree.
+
 ```{r clean-musicbrainz}
 musicbrainz_clean <- musicbrainz_standardized |>
-  distinct(searched_title, searched_artist, recording_id, .keep_all = TRUE)
+  arrange(is.na(first_release_date)) |>
+  distinct(searched_title, searched_artist, recording_id, .keep_all = TRUE) |>
+  arrange(
+    searched_title, searched_artist, first_release_date, recording_id
+  )
 
 tibble(
   raw_rows = nrow(musicbrainz),
   cleaned_rows = nrow(musicbrainz_clean),
   duplicate_rows_removed = nrow(musicbrainz) - nrow(musicbrainz_clean),
-  missing_release_years = sum(is.na(musicbrainz_clean$release_year))
+  missing_release_dates = sum(is.na(musicbrainz_clean$first_release_date))
 )
-
-musicbrainz_clean |>
-  count(searched_title, searched_artist, name = "candidate_recordings")
 ```
 
-Release years are the dates reported for candidate recordings. Keep missing years as `NA` and verify the original recording and release date separately before calculating age at resurgence.
+## Check coverage against the Billboard list
+
+A returned recording is a candidate for review. Check its credits and version before using its date as the original release date of the recording that charted.
+
+```{r check-coverage}
+recording_counts <- musicbrainz_clean |>
+  filter(!is.na(recording_id)) |>
+  group_by(searched_title, searched_artist) |>
+  summarise(
+    candidate_recordings = n(),
+    candidates_with_dates = sum(!is.na(first_release_date)),
+    .groups = "drop"
+  )
+
+coverage <- billboard_pairs |>
+  left_join(
+    recording_counts,
+    by = c("searched_title", "searched_artist")
+  ) |>
+  mutate(
+    candidate_recordings = coalesce(candidate_recordings, 0L),
+    candidates_with_dates = coalesce(candidates_with_dates, 0L)
+  )
+
+coverage |>
+  summarise(
+    billboard_pairs = n(),
+    pairs_with_recordings = sum(candidate_recordings > 0L),
+    pairs_with_dated_candidates = sum(candidates_with_dates > 0L)
+  )
+
+coverage |>
+  filter(candidates_with_dates == 0L) |>
+  print(n = Inf)
+```
 
 ## Save the cleaned data
 
 ```{r save-musicbrainz}
-dir.create(
-  "../data/processed",
-  recursive = TRUE,
-  showWarnings = FALSE
-)
+dir.create("../data/processed", recursive = TRUE, showWarnings = FALSE)
 
 write_csv(
   musicbrainz_clean,
-  "../data/processed/musicbrainz_recordings_clean.csv"
+  "../data/processed/musicbrainz_billboard_candidates_clean.csv",
+  na = ""
 )
 ```
+
+## Release-date review
+
+The review below incorporates the earlier pilot dates and a proposed date for every Billboard candidate. The provisional values are working estimates, not verified recording-level matches. The review status and notes must be retained; do not present provisional matches as confirmed. Dates unsupported by the exact-title API search require supporting original-release evidence.
+
+```{r reviewed-release-lookup}
+release_lookup <- read_csv(
+  I("song_title,artist_name,release_date,review_status,reviewed_recording_id,review_note\nThe Star Spangled Banner,Whitney Houston Featuring The Florida Orchestra / Maestro Jahja Ling,1991-02-12,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nI Will Always Love You,Whitney Houston,1992-11-03,Prior pilot review,bfda60fd-98b4-4295-a461-6a257c203e07,Date carried forward from prior verified-case input; original recording identity should be retained.\nAll I Want For Christmas Is You,Mariah Carey,1994,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nOnly Time,Enya,2000-10,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nWork It,\"Missy \"\"Misdemeanor\"\" Elliott\",2002,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nGet Ur Freak On,\"Missy \"\"Misdemeanor\"\" Elliott\",2001,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\n1999,Prince,1982-09-24,Prior pilot review,392bd99f-4f36-4e5c-adbd-7287ab92c381,Date carried forward from prior verified-case input; original recording identity should be retained.\nMy Boo,Ghost Town DJ's,1996,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nNumb,Linkin Park,2003-09-08,Prior pilot review,352dd518-23cd-4c5a-9551-ba02097b177b,Date carried forward from prior verified-case input; original recording identity should be retained.\nIn The End,Linkin Park,2000,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nBohemian Rhapsody,Queen,1975-10-31,Prior pilot review,b1a9c0e9-d987-4042-ae91-78d6a3267d69,Date carried forward from prior verified-case input; original recording identity should be retained.\nRuff Ryders' Anthem,DMX,1998-05-05,Prior pilot review,028434cd-6f5f-4781-acc5-0c62d69249dc,Date carried forward from prior verified-case input; original recording identity should be retained.\nParty Up (Up In Here),DMX,1999-12-21,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nX Gon' Give It To Ya,DMX,2002,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nIt's Beginning To Look A Lot Like Christmas,Michael Buble,2011,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nMistletoe,Justin Bieber,2011-10-17,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nStill D.R.E.,Dr. Dre Featuring Snoop Dogg,1999-11-16,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nThe Next Episode,Dr. Dre Featuring Snoop Dogg,1999-11-16,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nLose Yourself,Eminem,2002,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nSure Thing,Miguel,2010-11-30,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nUmbrella,Rihanna Featuring Jay-Z,2007,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nDiamonds,Rihanna,2012-09-26,Prior pilot review,9077d216-6a67-43d8-bf4f-0efe83dac8bc,Date carried forward from prior verified-case input; original recording identity should be retained.\nWe Found Love,Rihanna Featuring Calvin Harris,2011-09-22,Provisional - API year corroborated,,API exact-title candidate 11294597-b4ac-4717-8e95-f99d665c1ece reports this date; verify featured credit.\nParty In The U.S.A.,Miley Cyrus,2009-07-14,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nUnderneath The Tree,Kelly Clarkson,2013,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nRockin' Around The Christmas Tree,Brenda Lee,1958,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nThe Christmas Song (Merry Christmas To You),\"Nat \"\"King\"\" Cole\",1961,Provisional - original release needs evidence,,1961 recording proposed; multiple Nat King Cole recordings exist. Confirm charted version.\nYeah!,Usher Featuring Lil Jon & Ludacris,2004,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nBye Bye Bye,*NSYNC,2000-01-17,Prior pilot review,5aa053a9-5b84-418f-bb3c-d61df67b3880,Date carried forward from prior verified-case input; original recording identity should be retained.\nThriller,Michael Jackson,1982-11-30,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nSanta Tell Me,Ariana Grande,2014-11-24,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\n\"Courtesy Of The Red, White And Blue (The Angry American)\",Toby Keith,2002,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\n\"Mama, I'm Coming Home\",Ozzy Osbourne,1991-11-08,Prior pilot review,d80564cc-5013-48f1-adc5-3966bf66d002,Date carried forward from prior verified-case input; original recording identity should be retained.\nTrap Queen,Fetty Wap,2014,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nBeauty And A Beat,Justin Bieber Featuring Nicki Minaj,2012,Provisional - API year corroborated,,\"Multiple 2012 exact-title results; verify original Believe album version, not remixes.\"\nBaby,Justin Bieber Featuring Ludacris,2010,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nConfident,Justin Bieber Featuring Chance the Rapper,2013,Provisional - API year corroborated,,API search reports August 2013; prior proposed December date differs. Verify first official release.\nBillie Jean,Michael Jackson,1982,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nChicken Fried,Zac Brown Band,2008,Provisional - API year corroborated,,2008 chart-hit version proposed; earlier 2005 release exists. Confirm recording version.\nAmerican Kids,Kenny Chesney,2014,Provisional - API year corroborated,,Exact-title API candidate(s) corroborate year; inspect featured credits and version before approval.\nWonderwall,Oasis,1995,Provisional - original release needs evidence,,Prior proposed release year not returned by exact-title search; verify original album or single.\nLush Life,Zara Larsson,2015-06-05,Prior pilot review,ea31f8e4-9925-40dd-b37d-bd37ef3918c6,Date carried forward from prior verified-case input; original recording identity should be retained.\n"),
+  col_types = cols(.default = col_character())
+)
+
+stopifnot(
+  nrow(release_lookup) == 42L,
+  !anyDuplicated(release_lookup[c("song_title", "artist_name")])
+)
+
+# Match original release-group evidence from the targeted API review.
+group_evidence <- tibble::tribble(
+  ~song_title, ~release_group_id,
+  "In The End", "b5b4bb4b-8ba5-3acf-88cb-4cae2699d8da",
+  "X Gon' Give It To Ya", "2b8f4886-9d95-4453-9693-f866f2704abd",
+  "It's Beginning To Look A Lot Like Christmas", "dd8ce39e-9a37-4905-a7d0-41ad6b05f9a7",
+  "Wonderwall", "cc7e6348-cc55-31fa-aeb2-748a46a81cb3"
+)
+
+album_evidence <- read_csv(
+  "../data/raw/musicbrainz_release_group_review.csv",
+  col_types = cols(.default = col_character())
+) |>
+  inner_join(group_evidence, by = c("song_title", "release_group_id")) |>
+  distinct(song_title, release_group_id, album_title, first_release_date) |>
+  rename(
+    evidence_release_group = album_title,
+    evidence_group_date = first_release_date
+  )
+
+stopifnot(nrow(album_evidence) == 4L,
+          !anyDuplicated(album_evidence$song_title))
+
+# Preserve all candidate recording IDs supporting the proposed year;
+# multiple IDs are not proof of which recording Billboard charted.
+recording_evidence <- musicbrainz_clean |>
+  inner_join(
+    release_lookup |> select(song_title, artist_name, release_date),
+    by = c("searched_title" = "song_title", "searched_artist" = "artist_name"),
+    relationship = "many-to-one"
+  ) |>
+  filter(
+    !is.na(first_release_date),
+    tolower(trimws(title)) == tolower(trimws(searched_title)),
+    substr(first_release_date, 1, 4) == substr(release_date, 1, 4)
+  ) |>
+  group_by(searched_title, searched_artist) |>
+  summarise(
+    candidate_recording_count = n_distinct(recording_id),
+    candidate_recording_ids = paste(sort(unique(recording_id)), collapse = "; "),
+    .groups = "drop"
+  )
+
+release_lookup <- release_lookup |>
+  left_join(album_evidence, by = "song_title", relationship = "many-to-one") |>
+  left_join(recording_evidence,
+            by = c("song_title" = "searched_title", "artist_name" = "searched_artist"),
+            relationship = "one-to-one") |>
+  mutate(
+    candidate_recording_count = coalesce(candidate_recording_count, 0L),
+    review_status = case_when(
+      !is.na(release_group_id) &
+        substr(evidence_group_date, 1, 4) == substr(release_date, 1, 4) ~
+        "Provisional - release-group year corroborated",
+      TRUE ~ review_status
+    ),
+    review_note = if_else(
+      review_status == "Provisional - release-group year corroborated",
+      "Original album or single release-group year supports the proposed year; track membership and recording version still require confirmation.",
+      review_note
+    )
+  )
+
+release_lookup |>
+  count(review_status) |>
+  knitr::kable()
+
+release_lookup |>
+  select(song_title, artist_name, release_date, review_status, review_note) |>
+  knitr::kable()
+
+write_csv(
+  release_lookup,
+  "../data/processed/billboard_candidate_release_dates.csv",
+  na = ""
+)
+```
+
+## Add working release dates to Westin's CSV
+
+Read the original columns as text, preserving date formatting and all Billboard observations. Remove completely empty unnamed spreadsheet columns only. The output has the existing Billboard columns and `release_date`. The lookup above stores review status separately.
+
+```{r join-release-dates}
+candidate_path <- "../data/processed/billboard_older_song_candidates.csv"
+
+westin <- read_csv(
+  candidate_path,
+  col_types = cols(.default = col_character())
+)
+stop_for_problems(westin)
+
+empty_unnamed <- names(westin)[
+  grepl("^\\.\\.\\.[0-9]+$", names(westin)) &
+    vapply(westin, function(x) all(is.na(x) | trimws(x) == ""), logical(1))
+]
+westin <- westin |> select(-any_of(empty_unnamed))
+
+keys <- c("song_title", "artist_name")
+stopifnot(
+  nrow(anti_join(distinct(westin, song_title, artist_name),
+                release_lookup, by = keys)) == 0L,
+  nrow(anti_join(release_lookup, westin, by = keys)) == 0L
+)
+
+updated <- westin |>
+  select(-any_of("release_date")) |>
+  left_join(
+    release_lookup |> select(all_of(keys), release_date),
+    by = keys, relationship = "many-to-one"
+  )
+
+stopifnot(
+  nrow(updated) == nrow(westin),
+  identical(select(updated, -release_date),
+            select(westin, -any_of("release_date"))),
+  !anyNA(updated$release_date)
+)
+
+write_csv(updated, candidate_path, na = "")
+
+tibble(
+  chart_rows = nrow(updated),
+  unique_songs = n_distinct(updated$song_title, updated$artist_name),
+  missing_dates = sum(is.na(updated$release_date))
+)
+```
+
+These are working release dates for the next merge. Eligibility based on provisional dates remains provisional until the original recording and release evidence are reviewed.

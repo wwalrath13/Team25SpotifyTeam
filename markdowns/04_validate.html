@@ -442,30 +442,31 @@ display: none;
 
 <div id="TOC">
 <ul>
-<li><a href="#read-the-inputs" id="toc-read-the-inputs">Read the
-inputs</a></li>
-<li><a href="#validation-rules" id="toc-validation-rules">Validation
-rules</a></li>
-<li><a href="#validation-table" id="toc-validation-table">Validation
-table</a></li>
-<li><a href="#case-review" id="toc-case-review">Case review</a></li>
-<li><a href="#descriptive-summaries" id="toc-descriptive-summaries">Descriptive summaries</a></li>
+<li><a href="#read-the-working-merge" id="toc-read-the-working-merge">Read the working merge</a></li>
+<li><a href="#validate-the-chart-runs" id="toc-validate-the-chart-runs">Validate the chart runs</a></li>
+<li><a href="#summarize-eligibility-and-pending-review" id="toc-summarize-eligibility-and-pending-review">Summarize eligibility
+and pending review</a></li>
+<li><a href="#release-evidence-and-recording-review" id="toc-release-evidence-and-recording-review">Release evidence and
+recording review</a></li>
+<li><a href="#describe-the-eligible-comebacks" id="toc-describe-the-eligible-comebacks">Describe the eligible
+comebacks</a></li>
 <li><a href="#export-the-dashboard-dataset" id="toc-export-the-dashboard-dataset">Export the dashboard
 dataset</a></li>
 </ul>
 </div>
 
-<div id="read-the-inputs" class="section level2">
-<h2>Read the inputs</h2>
-<p>The working merge supplies the computed chart runs. The case review
-supplies the article evidence, reviewed run boundaries, and draft Bailey
-assessments. Match the two files by <code>case_id</code>.</p>
-<pre class="r"><code>merged &lt;- read_csv(
-  &quot;../data/processed/resurgence_pilot.csv&quot;,
+<div id="read-the-working-merge" class="section level2">
+<h2>Read the working merge</h2>
+<p>The output from <code>03_merge.Rmd</code> contains one row per
+candidate Billboard run, including eligible, excluded, and pending runs.
+Read <code>release_date</code> as text to preserve the precision of the
+reviewed date.</p>
+<pre class="r"><code>runs_path &lt;- &quot;../data/processed/billboard_resurgence_runs.csv&quot;
+
+runs &lt;- read_csv(
+  runs_path,
   col_types = cols(
     .default = col_character(),
-    confirmed_week = col_date(),
-    original_release_date = col_date(),
     original_release_year = col_integer(),
     resurgence_start = col_date(),
     resurgence_end = col_date(),
@@ -475,722 +476,567 @@ assessments. Match the two files by <code>case_id</code>.</p>
   )
 )
 
-review &lt;- read_csv(
-  &quot;../data/processed/resurgence_case_review.csv&quot;,
-  col_types = cols(
-    .default = col_character(),
-    reviewed_start = col_date(),
-    reviewed_end = col_date(),
-    reviewed_peak_rank = col_integer(),
-    reviewed_weeks = col_integer()
-  )
+stop_for_problems(runs)
+
+required_columns &lt;- c(
+  &quot;song_title&quot;, &quot;artist_name&quot;, &quot;release_date&quot;, &quot;original_release_year&quot;,
+  &quot;resurgence_start&quot;, &quot;resurgence_end&quot;, &quot;peak_rank&quot;, &quot;weeks_charted&quot;,
+  &quot;age_at_resurgence_years&quot;, &quot;eligibility_status&quot;, &quot;review_status&quot;
 )
 
-stop_for_problems(merged)
-stop_for_problems(review)
+missing_columns &lt;- setdiff(required_columns, names(runs))
 
-blank &lt;- function(x) {
+if (length(missing_columns) &gt; 0L) {
+  stop(
+    &quot;Missing columns in the working merge: &quot;,
+    paste(missing_columns, collapse = &quot;, &quot;),
+    call. = FALSE
+  )
+}
+
+if (nrow(runs) == 0L) {
+  stop(&quot;The working merge contains no candidate runs.&quot;, call. = FALSE)
+}</code></pre>
+</div>
+<div id="validate-the-chart-runs" class="section level2">
+<h2>Validate the chart runs</h2>
+<p>Identify each run by song title, artist, and run start. Check that
+the dates are in order, the peak rank is between 1 and 100, and the
+number of weeks agrees with the run dates.</p>
+<p><code>03_merge.Rmd</code> assigns release-date eligibility using the
+1990-onward release window and the 10-year cutoff at the start of the
+run.</p>
+<pre class="r"><code>blank &lt;- function(x) {
   is.na(x) | trimws(x) == &quot;&quot;
 }
 
 flag &lt;- function(data, condition, description) {
   data |&gt;
     filter({{ condition }}) |&gt;
-    transmute(case_id, song_title, issue = .env$description)
-}
-
-duplicate_ids &lt;- function(data) {
-  data |&gt;
-    count(case_id) |&gt;
-    filter(n &gt; 1L) |&gt;
-    select(case_id)
-}
-
-merged_duplicates &lt;- duplicate_ids(merged)
-review_duplicates &lt;- duplicate_ids(review)
-
-# Leave ambiguous IDs out of the join so the report can list them as issues.
-cases &lt;- merged |&gt;
-  filter(!blank(case_id)) |&gt;
-  anti_join(merged_duplicates, by = &quot;case_id&quot;) |&gt;
-  select(-any_of(c(&quot;article_url&quot;, &quot;reported_period&quot;, &quot;documented_trigger&quot;))) |&gt;
-  left_join(
-    review |&gt;
-      filter(!blank(case_id)) |&gt;
-      anti_join(review_duplicates, by = &quot;case_id&quot;) |&gt;
-      select(-song_title),
-    by = &quot;case_id&quot;,
-    relationship = &quot;one-to-one&quot;
-  )</code></pre>
-</div>
-<div id="validation-rules" class="section level2">
-<h2>Validation rules</h2>
-<p>Expect 15 cases and one row per case ID in each file. Each case needs
-an article URL and reported comeback period. A trigger may be blank when
-the article gives none.</p>
-<p>The confirmed week must fall within the consecutive chart run. Peak
-rank must be between 1 and 100, and the number of weeks must agree with
-the run dates. Compare the computed run with the reviewed dates, peak
-rank, and weeks charted.</p>
-<p>Check the 10-year cutoff using the release anniversary. If only a
-release year is available and the calendar-year difference is exactly
-10, flag the case for a more precise date.</p>
-<pre class="r"><code>cases &lt;- cases |&gt;
-  mutate(
-    release_year_for_check = coalesce(
-      as.integer(format(original_release_date, &quot;%Y&quot;)),
-      original_release_year
-    ),
-    year_gap = as.integer(format(resurgence_start, &quot;%Y&quot;)) -
-      release_year_for_check,
-    meets_cutoff = case_when(
-      year_gap &gt; 10L ~ TRUE,
-      year_gap &lt; 10L ~ FALSE,
-      year_gap == 10L &amp; !is.na(original_release_date) ~
-        format(resurgence_start, &quot;%m-%d&quot;) &gt;=
-          format(original_release_date, &quot;%m-%d&quot;),
-      TRUE ~ NA
-    ),
-    expected_age = round(
-      as.numeric(resurgence_start - original_release_date) / 365.25,
-      1
+    transmute(
+      song_title,
+      artist_name,
+      resurgence_start,
+      issue = .env$description
     )
+}
+
+allowed_statuses &lt;- c(
+  &quot;Eligible by release date&quot;,
+  &quot;Excluded — released before 1990&quot;,
+  &quot;Excluded — under 10 years&quot;,
+  &quot;Pending — release date missing&quot;,
+  &quot;Pending — invalid release date&quot;,
+  &quot;Pending — release date too imprecise&quot;
+)
+
+duplicate_runs &lt;- runs |&gt;
+  count(song_title, artist_name, resurgence_start, name = &quot;rows&quot;) |&gt;
+  filter(rows &gt; 1L) |&gt;
+  transmute(
+    song_title, artist_name, resurgence_start,
+    issue = &quot;Duplicate run&quot;
   )
 
-allowed_assessments &lt;- c(
-  &quot;supports&quot;, &quot;partly supports&quot;, &quot;contradicts&quot;, &quot;insufficient evidence&quot;
-)</code></pre>
-</div>
-<div id="validation-table" class="section level2">
-<h2>Validation table</h2>
-<pre class="r"><code>validation_issues &lt;- bind_rows(
-  tibble(case_id = &quot;dataset&quot;, song_title = NA_character_, rows = nrow(merged)) |&gt;
-    filter(rows != 15L) |&gt;
-    transmute(case_id, song_title, issue = paste(&quot;Expected 15 merged rows. Found&quot;, rows)),
-  flag(merged, blank(case_id), &quot;Missing case ID in the working merge&quot;),
-  flag(review, blank(case_id), &quot;Missing case ID in the evidence review&quot;),
-  flag(merged, case_id %in% merged_duplicates$case_id,
-       &quot;Duplicate case ID in the working merge&quot;),
-  flag(review, case_id %in% review_duplicates$case_id,
-       &quot;Duplicate case ID in the evidence review&quot;),
-  flag(merged, !blank(case_id) &amp; !(case_id %in% review$case_id),
-       &quot;Missing matching evidence review&quot;),
-  flag(review, !blank(case_id) &amp; !(case_id %in% merged$case_id),
-       &quot;Review case absent from the working merge&quot;),
-  flag(cases, blank(song_title) | blank(artist_name) | blank(recording_id),
-       &quot;Missing song, artist, or recording ID&quot;),
-  flag(cases, blank(article_url) | blank(reported_period),
-       &quot;Missing article URL or reported comeback period&quot;),
-  flag(cases, is.na(original_release_date) &amp; is.na(original_release_year),
-       &quot;Missing original release date and year&quot;),
-  flag(cases, !is.na(original_release_date) &amp; !is.na(original_release_year) &amp;
-         as.integer(format(original_release_date, &quot;%Y&quot;)) != original_release_year,
-       &quot;Original release date and year disagree&quot;),
-  flag(cases, is.na(confirmed_week) | is.na(resurgence_start) |
-         is.na(resurgence_end) | resurgence_end &lt; resurgence_start |
-         confirmed_week &lt; resurgence_start | confirmed_week &gt; resurgence_end,
-       &quot;Invalid chart dates or confirmed week outside the run&quot;),
-  flag(cases, is.na(peak_rank) | peak_rank &lt; 1L | peak_rank &gt; 100L,
-       &quot;Missing or invalid Hot 100 peak rank&quot;),
-  flag(cases, is.na(weeks_charted) | weeks_charted &lt; 1L |
-         as.integer(resurgence_end - resurgence_start) != 7L * (weeks_charted - 1L),
-       &quot;Weeks charted disagree with the run dates&quot;),
-  flag(cases, is.na(meets_cutoff), &quot;10-year cutoff could not be confirmed&quot;),
-  flag(cases, !meets_cutoff, &quot;Below the 10-year cutoff&quot;),
-  flag(cases, !is.na(expected_age) &amp;
-         (is.na(age_at_resurgence_years) |
-            abs(age_at_resurgence_years - expected_age) &gt; 1e-8),
-       &quot;Age at resurgence disagrees with the release date and run start&quot;),
-  flag(cases, !(boundary_status %in% &quot;reviewed&quot;) |
-         is.na(reviewed_start) | is.na(reviewed_end) |
-         is.na(reviewed_peak_rank) | is.na(reviewed_weeks) |
-         resurgence_start != reviewed_start | resurgence_end != reviewed_end |
-         peak_rank != reviewed_peak_rank | weeks_charted != reviewed_weeks,
-       &quot;Chart run needs review or differs from the evidence review&quot;),
-  flag(cases, !(bailey_assessment %in% allowed_assessments) |
-         blank(bailey_prediction) | blank(bailey_rationale),
-       &quot;Missing or invalid Bailey assessment&quot;)
+validation_issues &lt;- bind_rows(
+  duplicate_runs,
+  flag(
+    runs,
+    blank(song_title) | blank(artist_name),
+    &quot;Missing song title or artist&quot;
+  ),
+  flag(
+    runs,
+    is.na(resurgence_start) | is.na(resurgence_end) |
+      resurgence_end &lt; resurgence_start,
+    &quot;Missing or invalid run dates&quot;
+  ),
+  flag(
+    runs,
+    is.na(peak_rank) | !between(peak_rank, 1L, 100L),
+    &quot;Missing or invalid Hot 100 peak rank&quot;
+  ),
+  flag(
+    runs,
+    is.na(weeks_charted) | weeks_charted &lt; 1L |
+      as.integer(resurgence_end - resurgence_start) !=
+        7L * (weeks_charted - 1L),
+    &quot;Weeks charted disagree with the run dates&quot;
+  ),
+  flag(
+    runs,
+    !(eligibility_status %in% allowed_statuses),
+    &quot;Missing or invalid eligibility status&quot;
+  ),
+  flag(
+    runs,
+    eligibility_status == &quot;Eligible by release date&quot; &amp;
+      (blank(release_date) | is.na(original_release_year) |
+         original_release_year &lt; 1990L),
+    &quot;Eligible run has missing release information or a pre-1990 release&quot;
+  ),
+  flag(
+    runs,
+    !is.na(age_at_resurgence_years) &amp;
+      (!is.finite(age_at_resurgence_years) | age_at_resurgence_years &lt; 0),
+    &quot;Invalid age at resurgence&quot;
+  )
 ) |&gt;
   distinct() |&gt;
-  arrange(case_id, issue)
+  arrange(song_title, artist_name, resurgence_start, issue)
 
 if (nrow(validation_issues) == 0L) {
-  cat(&quot;All&quot;, nrow(cases), &quot;cases passed the checks in this report.&quot;)
+  cat(&quot;All&quot;, nrow(runs), &quot;candidate runs passed the structural checks.&quot;)
 } else {
   knitr::kable(validation_issues)
 }</code></pre>
-<pre><code>## All 15 cases passed the checks in this report.</code></pre>
+<pre><code>## All 73 candidate runs passed the structural checks.</code></pre>
 </div>
-<div id="case-review" class="section level2">
-<h2>Case review</h2>
-<p>Hot 100 ranks measure overall chart performance. The Bailey
-assessments also depend on what the article evidence says about the
-listeners who drove the comeback.</p>
-<pre class="r"><code>cases |&gt;
+<div id="summarize-eligibility-and-pending-review" class="section level2">
+<h2>Summarize eligibility and pending review</h2>
+<p>The status table counts runs. The song summary counts each
+song–artist pair once, even if it has multiple runs. Use the eligible
+song count to track progress toward the 30–50-song sample.</p>
+<pre class="r"><code>eligible_runs &lt;- runs |&gt;
+  filter(eligibility_status == &quot;Eligible by release date&quot;)
+
+n_candidate_runs &lt;- nrow(runs)
+n_eligible_runs &lt;- nrow(eligible_runs)
+
+n_candidate_songs &lt;- runs |&gt;
+  distinct(song_title, artist_name) |&gt;
+  nrow()
+
+n_eligible_songs &lt;- eligible_runs |&gt;
+  distinct(song_title, artist_name) |&gt;
+  nrow()
+
+runs |&gt;
+  count(eligibility_status, name = &quot;candidate_runs&quot;) |&gt;
+  knitr::kable()</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th align="left">eligibility_status</th>
+<th align="right">candidate_runs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Eligible by release date</td>
+<td align="right">59</td>
+</tr>
+<tr class="even">
+<td align="left">Excluded — released before 1990</td>
+<td align="right">12</td>
+</tr>
+<tr class="odd">
+<td align="left">Pending — release date too imprecise</td>
+<td align="right">2</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>tibble(
+  candidate_runs = n_candidate_runs,
+  candidate_songs = n_candidate_songs,
+  eligible_runs = n_eligible_runs,
+  eligible_songs = n_eligible_songs
+) |&gt;
+  knitr::kable()</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th align="right">candidate_runs</th>
+<th align="right">candidate_songs</th>
+<th align="right">eligible_runs</th>
+<th align="right">eligible_songs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="right">73</td>
+<td align="right">42</td>
+<td align="right">59</td>
+<td align="right">36</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>runs |&gt;
+  filter(startsWith(eligibility_status, &quot;Pending&quot;)) |&gt;
   select(
-    case_id, song_title, resurgence_start, resurgence_end,
-    peak_rank, weeks_charted, meets_cutoff, boundary_status, review_note
+    song_title, artist_name, release_date, resurgence_start,
+    eligibility_status
   ) |&gt;
+  arrange(song_title, artist_name, resurgence_start) |&gt;
   knitr::kable()</code></pre>
 <table>
 <colgroup>
-<col width="3%" />
-<col width="14%" />
-<col width="6%" />
-<col width="5%" />
-<col width="3%" />
-<col width="5%" />
-<col width="4%" />
-<col width="6%" />
-<col width="49%" />
+<col width="34%" />
+<col width="11%" />
+<col width="10%" />
+<col width="13%" />
+<col width="29%" />
 </colgroup>
 <thead>
 <tr class="header">
-<th align="left">case_id</th>
 <th align="left">song_title</th>
+<th align="left">artist_name</th>
+<th align="left">release_date</th>
 <th align="left">resurgence_start</th>
-<th align="left">resurgence_end</th>
-<th align="right">peak_rank</th>
-<th align="right">weeks_charted</th>
-<th align="left">meets_cutoff</th>
-<th align="left">boundary_status</th>
+<th align="left">eligibility_status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">It’s Beginning To Look A Lot Like Christmas</td>
+<td align="left">Michael Buble</td>
+<td align="left">2011</td>
+<td align="left">2021-12-11</td>
+<td align="left">Pending — release date too imprecise</td>
+</tr>
+<tr class="even">
+<td align="left">Underneath The Tree</td>
+<td align="left">Kelly Clarkson</td>
+<td align="left">2013</td>
+<td align="left">2023-12-02</td>
+<td align="left">Pending — release date too imprecise</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="release-evidence-and-recording-review" class="section level2">
+<h2>Release evidence and recording review</h2>
+<p>The numeric release-date screen is independent of recording
+verification. Provisional records are included in the working dashboard
+with review status so they can be distinguished from the earlier pilot
+reviews.</p>
+<pre class="r"><code>eligible_runs |&gt;
+  distinct(song_title, artist_name, review_status) |&gt;
+  count(review_status, name = &quot;songs&quot;) |&gt;
+  knitr::kable()</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th align="left">review_status</th>
+<th align="right">songs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Prior pilot review</td>
+<td align="right">7</td>
+</tr>
+<tr class="even">
+<td align="left">Provisional - API year corroborated</td>
+<td align="right">25</td>
+</tr>
+<tr class="odd">
+<td align="left">Provisional - release-group year corroborated</td>
+<td align="right">4</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>eligible_runs |&gt;
+  distinct(song_title, artist_name, release_date, review_status, review_note) |&gt;
+  filter(startsWith(review_status, &quot;Provisional&quot;)) |&gt;
+  knitr::kable()</code></pre>
+<table>
+<colgroup>
+<col width="17%" />
+<col width="21%" />
+<col width="4%" />
+<col width="14%" />
+<col width="42%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">song_title</th>
+<th align="left">artist_name</th>
+<th align="left">release_date</th>
+<th align="left">review_status</th>
 <th align="left">review_note</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">case_01</td>
-<td align="left">Lover, You Should’ve Come Over</td>
-<td align="left">2026-01-31</td>
-<td align="left">2026-02-07</td>
-<td align="right">84</td>
-<td align="right">2</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">The Star Spangled Banner</td>
+<td align="left">Whitney Houston Featuring The Florida Orchestra /
+Maestro Jahja Ling</td>
+<td align="left">1991-02-12</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_02</td>
-<td align="left">Let Down</td>
-<td align="left">2025-08-30</td>
-<td align="left">2025-09-27</td>
-<td align="right">91</td>
-<td align="right">5</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">Use the August 2025 No. 91 debut and its consecutive
-block. Later appearances belong to separate blocks under the seven-day
-rule.</td>
+<td align="left">All I Want For Christmas Is You</td>
+<td align="left">Mariah Carey</td>
+<td align="left">1994</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_03</td>
-<td align="left">Purple Rain</td>
-<td align="left">2026-01-17</td>
-<td align="left">2026-02-07</td>
-<td align="right">27</td>
-<td align="right">4</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">Use January 17 as run start and No. 27 as peak. January
-24 is an anchor inside the same run.</td>
+<td align="left">Only Time</td>
+<td align="left">Enya</td>
+<td align="left">2000-10</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_04</td>
-<td align="left">Dreams</td>
-<td align="left">2020-10-17</td>
-<td align="left">2020-11-07</td>
-<td align="right">12</td>
-<td align="right">4</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">Get Ur Freak On</td>
+<td align="left">Missy “Misdemeanor” Elliott</td>
+<td align="left">2001</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_05</td>
-<td align="left">Lush Life</td>
-<td align="left">2026-01-17</td>
-<td align="left">2026-06-20</td>
-<td align="right">35</td>
-<td align="right">23</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">Use the January re-entry and its consecutive block. The
-October 2026 appearance is separate.</td>
+<td align="left">Work It</td>
+<td align="left">Missy “Misdemeanor” Elliott</td>
+<td align="left">2002</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_06</td>
-<td align="left">Running Up That Hill (A Deal with God)</td>
-<td align="left">2022-06-11</td>
-<td align="left">2022-10-22</td>
-<td align="right">3</td>
-<td align="right">20</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">My Boo</td>
+<td align="left">Ghost Town DJ’s</td>
+<td align="left">1996</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_07</td>
-<td align="left">Bye Bye Bye</td>
-<td align="left">2024-08-17</td>
-<td align="left">2024-08-17</td>
-<td align="right">45</td>
-<td align="right">1</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">In The End</td>
+<td align="left">Linkin Park</td>
+<td align="left">2000</td>
+<td align="left">Provisional - release-group year corroborated</td>
+<td align="left">Original album or single release-group year supports
+the proposed year; track membership and recording version still require
+confirmation.</td>
 </tr>
 <tr class="even">
-<td align="left">case_08</td>
-<td align="left">Diamonds</td>
-<td align="left">2023-02-25</td>
-<td align="left">2023-02-25</td>
-<td align="right">44</td>
-<td align="right">1</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">Party Up (Up In Here)</td>
+<td align="left">DMX</td>
+<td align="left">1999-12-21</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_09</td>
-<td align="left">Something In The Way</td>
-<td align="left">2022-03-26</td>
-<td align="left">2022-03-26</td>
-<td align="right">46</td>
-<td align="right">1</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">X Gon’ Give It To Ya</td>
+<td align="left">DMX</td>
+<td align="left">2002</td>
+<td align="left">Provisional - release-group year corroborated</td>
+<td align="left">Original album or single release-group year supports
+the proposed year; track membership and recording version still require
+confirmation.</td>
 </tr>
 <tr class="even">
-<td align="left">case_10</td>
-<td align="left">Bohemian Rhapsody</td>
-<td align="left">2018-11-17</td>
-<td align="left">2018-12-01</td>
-<td align="right">33</td>
-<td align="right">3</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">Mistletoe</td>
+<td align="left">Justin Bieber</td>
+<td align="left">2011-10-17</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_11</td>
-<td align="left">Mama, I’m Coming Home</td>
-<td align="left">2025-08-02</td>
-<td align="left">2025-08-09</td>
-<td align="right">48</td>
-<td align="right">2</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">Lose Yourself</td>
+<td align="left">Eminem</td>
+<td align="left">2002</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_12</td>
-<td align="left">Ruff Ryders’ Anthem</td>
-<td align="left">2021-04-24</td>
-<td align="left">2021-04-24</td>
-<td align="right">16</td>
-<td align="right">1</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">Still D.R.E.</td>
+<td align="left">Dr. Dre Featuring Snoop Dogg</td>
+<td align="left">1999-11-16</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_13</td>
-<td align="left">Numb</td>
-<td align="left">2017-08-12</td>
-<td align="left">2017-08-12</td>
-<td align="right">34</td>
-<td align="right">1</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">The Next Episode</td>
+<td align="left">Dr. Dre Featuring Snoop Dogg</td>
+<td align="left">1999-11-16</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_14</td>
-<td align="left">1999</td>
-<td align="left">2016-05-07</td>
-<td align="left">2016-05-14</td>
-<td align="right">27</td>
-<td align="right">2</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
+<td align="left">It’s Beginning To Look A Lot Like Christmas</td>
+<td align="left">Michael Buble</td>
+<td align="left">2011</td>
+<td align="left">Provisional - release-group year corroborated</td>
+<td align="left">Original album or single release-group year supports
+the proposed year; track membership and recording version still require
+confirmation.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_15</td>
-<td align="left">I Will Always Love You</td>
-<td align="left">2012-02-25</td>
-<td align="left">2012-03-10</td>
-<td align="right">3</td>
-<td align="right">3</td>
-<td align="left">TRUE</td>
-<td align="left">reviewed</td>
-<td align="left">The cited comeback matches the selected chart
-anchor.</td>
-</tr>
-</tbody>
-</table>
-<pre class="r"><code>cases |&gt;
-  select(
-    case_id, song_title, article_url, reported_period, documented_trigger,
-    bailey_prediction, bailey_assessment, bailey_rationale
-  ) |&gt;
-  knitr::kable()</code></pre>
-<table>
-<colgroup>
-<col width="1%" />
-<col width="6%" />
-<col width="27%" />
-<col width="4%" />
-<col width="9%" />
-<col width="22%" />
-<col width="3%" />
-<col width="26%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th align="left">case_id</th>
-<th align="left">song_title</th>
-<th align="left">article_url</th>
-<th align="left">reported_period</th>
-<th align="left">documented_trigger</th>
-<th align="left">bailey_prediction</th>
-<th align="left">bailey_assessment</th>
-<th align="left">bailey_rationale</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td align="left">case_01</td>
-<td align="left">Lover, You Should’ve Come Over</td>
-<td align="left"><a href="https://www.theguardian.com/music/2026/jan/28/tiktok-jeff-buckley-top-100-hit-lover-you-should-have-come-over" class="uri">https://www.theguardian.com/music/2026/jan/28/tiktok-jeff-buckley-top-100-hit-lover-you-should-have-come-over</a></td>
-<td align="left">Late January 2026</td>
-<td align="left">TikTok virality</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The article reports TikTok-driven discovery, but gives
-no U.S. age-cohort share.</td>
+<td align="left">Sure Thing</td>
+<td align="left">Miguel</td>
+<td align="left">2010-11-30</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_02</td>
-<td align="left">Let Down</td>
-<td align="left"><a href="https://www.theguardian.com/music/2025/aug/26/radioheads-let-down-enters-us-billboard-charts-28-years-after-its-release" class="uri">https://www.theguardian.com/music/2025/aug/26/radioheads-let-down-enters-us-billboard-charts-28-years-after-its-release</a></td>
-<td align="left">August 2025</td>
-<td align="left">TikTok virality</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">TikTok popularity and the delayed debut are documented.
-Listener ages are unavailable.</td>
+<td align="left">Umbrella</td>
+<td align="left">Rihanna Featuring Jay-Z</td>
+<td align="left">2007</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_03</td>
-<td align="left">Purple Rain</td>
-<td align="left"><a href="https://parade.com/news/prince-purple-rain-billboard-chart-40-years-after-release" class="uri">https://parade.com/news/prince-purple-rain-billboard-chart-40-years-after-release</a></td>
-<td align="left">January 2026</td>
-<td align="left">Stranger Things series finale</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The finale and chart return are documented. The
-audience driving the return is unknown.</td>
+<td align="left">We Found Love</td>
+<td align="left">Rihanna Featuring Calvin Harris</td>
+<td align="left">2011-09-22</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">API exact-title candidate
+11294597-b4ac-4717-8e95-f99d665c1ece reports this date; verify featured
+credit.</td>
 </tr>
 <tr class="even">
-<td align="left">case_04</td>
-<td align="left">Dreams</td>
-<td align="left"><a href="https://www.musicbusinessworldwide.com/fleetwood-macs-dreams-generated-over-36m-global-streams-in-the-last-two-weeks-following-viral-tiktok-video-confirms-warner-music-group/" class="uri">https://www.musicbusinessworldwide.com/fleetwood-macs-dreams-generated-over-36m-global-streams-in-the-last-two-weeks-following-viral-tiktok-video-confirms-warner-music-group/</a></td>
-<td align="left">Late September–October 2020</td>
-<td align="left">Nathan Apodaca’s TikTok video</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The viral video and streaming lift are documented.
-Streams are not broken down by age cohort.</td>
+<td align="left">Party In The U.S.A.</td>
+<td align="left">Miley Cyrus</td>
+<td align="left">2009-07-14</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_05</td>
-<td align="left">Lush Life</td>
-<td align="left"><a href="https://magazine.weverse.io/article/view/1786?lang=en" class="uri">https://magazine.weverse.io/article/view/1786?lang=en</a></td>
-<td align="left">Late 2025–January 2026</td>
-<td align="left">Viral TikTok dance following a tour performance with a
-fan</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">Fan choreography and the 2016 nostalgia trend describe
-discovery, but the chart-driving U.S. audience is unknown.</td>
+<td align="left">Yeah!</td>
+<td align="left">Usher Featuring Lil Jon &amp; Ludacris</td>
+<td align="left">2004</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_06</td>
-<td align="left">Running Up That Hill (A Deal with God)</td>
-<td align="left"><a href="https://pitchfork.com/news/kate-bush-makes-rare-statement-on-stranger-things-use-of-running-up-that-hill/" class="uri">https://pitchfork.com/news/kate-bush-makes-rare-statement-on-stranger-things-use-of-running-up-that-hill/</a></td>
-<td align="left">June 2022</td>
-<td align="left">Stranger Things season 4</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">partly supports</td>
-<td align="left">Kate Bush explicitly credited younger fans, which
-suggests younger-listener uptake. The source does not establish their
-share of U.S. consumption or a market-wide shift.</td>
+<td align="left">Santa Tell Me</td>
+<td align="left">Ariana Grande</td>
+<td align="left">2014-11-24</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_07</td>
-<td align="left">Bye Bye Bye</td>
-<td align="left"><a href="https://people.com/nsync-bye-bye-bye-returns-to-billboard-top-10-after-deadpool-and-wolverine-feature-8694421" class="uri">https://people.com/nsync-bye-bye-bye-returns-to-billboard-top-10-after-deadpool-and-wolverine-feature-8694421</a></td>
-<td align="left">Late July–August 2024</td>
-<td align="left">Deadpool &amp; Wolverine film placement</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The film placement and U.S. chart return are
-documented. There is no age breakdown of listeners.</td>
+<td align="left">Underneath The Tree</td>
+<td align="left">Kelly Clarkson</td>
+<td align="left">2013</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_08</td>
-<td align="left">Diamonds</td>
-<td align="left"><a href="https://darkmode.wppool.dev/www.billboard.com/pro/rihanna-biggest-streaming-week-super-bowl-2023/" class="uri">https://darkmode.wppool.dev/www.billboard.com/pro/rihanna-biggest-streaming-week-super-bowl-2023/</a></td>
-<td align="left">February 2023</td>
-<td align="left">Super Bowl LVII halftime performance</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The halftime show precedes the documented streaming
-lift, but the ages of U.S. listeners are unknown.</td>
+<td align="left">Courtesy Of The Red, White And Blue (The Angry
+American)</td>
+<td align="left">Toby Keith</td>
+<td align="left">2002</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_09</td>
-<td align="left">Something In The Way</td>
-<td align="left"><a href="https://digital.abcaudio.com/news/thanks-batman-nirvanas-something-way-nevermind-invade-billboard-charts" class="uri">https://digital.abcaudio.com/news/thanks-batman-nirvanas-something-way-nevermind-invade-billboard-charts</a></td>
-<td align="left">March 2022</td>
-<td align="left">The Batman film placement</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The film placement and streaming lift are documented.
-The source gives no age-cohort breakdown.</td>
+<td align="left">Trap Queen</td>
+<td align="left">Fetty Wap</td>
+<td align="left">2014</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_10</td>
-<td align="left">Bohemian Rhapsody</td>
-<td align="left"><a href="https://www.cbsnews.com/detroit/news/bohemian-rhapsody-is-back-on-top-of-the-music-charts/" class="uri">https://www.cbsnews.com/detroit/news/bohemian-rhapsody-is-back-on-top-of-the-music-charts/</a></td>
-<td align="left">November 2018</td>
-<td align="left">Bohemian Rhapsody biopic</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The biopic and chart return are documented. Viewer and
-listener ages cannot be inferred from the chart.</td>
+<td align="left">Baby</td>
+<td align="left">Justin Bieber Featuring Ludacris</td>
+<td align="left">2010</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_11</td>
-<td align="left">Mama, I’m Coming Home</td>
-<td align="left"><a href="https://billboard.substack.com/p/ozzy-osbourne-crazy-train-hot-100-first-time-death" class="uri">https://billboard.substack.com/p/ozzy-osbourne-crazy-train-hot-100-first-time-death</a></td>
-<td align="left">Late July–early August 2025</td>
-<td align="left">Renewed listening after Ozzy Osbourne’s death</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">Posthumous listening is documented, but which age
-cohort drove it is unknown.</td>
+<td align="left">Beauty And A Beat</td>
+<td align="left">Justin Bieber Featuring Nicki Minaj</td>
+<td align="left">2012</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Multiple 2012 exact-title results; verify original
+Believe album version, not remixes.</td>
 </tr>
 <tr class="even">
-<td align="left">case_12</td>
-<td align="left">Ruff Ryders’ Anthem</td>
-<td align="left"><a href="https://www.revolt.tv/article/2021-04-09/55984/dmxs-ruff-ryders-anthem-hits-no-1-on-itunes-following-his-death" class="uri">https://www.revolt.tv/article/2021-04-09/55984/dmxs-ruff-ryders-anthem-hits-no-1-on-itunes-following-his-death</a></td>
-<td align="left">April 2021</td>
-<td align="left">Renewed listening after DMX’s death</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">Posthumous streaming and sales are documented, without
-a breakdown of listener ages.</td>
+<td align="left">Confident</td>
+<td align="left">Justin Bieber Featuring Chance the Rapper</td>
+<td align="left">2013</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">API search reports August 2013; prior proposed December
+date differs. Verify first official release.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_13</td>
-<td align="left">Numb</td>
-<td align="left"><a href="https://headlineplanet.com/home/2017/08/03/linkin-parks-numb-end-heavy-re-enter-billboard-hot-100/" class="uri">https://headlineplanet.com/home/2017/08/03/linkin-parks-numb-end-heavy-re-enter-billboard-hot-100/</a></td>
-<td align="left">Late July–August 2017</td>
-<td align="left">Renewed listening after Chester Bennington’s death</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The posthumous chart return is documented. The source
-does not identify a dominant listener cohort.</td>
+<td align="left">American Kids</td>
+<td align="left">Kenny Chesney</td>
+<td align="left">2014</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
 </tr>
 <tr class="even">
-<td align="left">case_14</td>
-<td align="left">1999</td>
-<td align="left"><a href="https://www.worldradiohistory.com/Archive-All-Music/Billboard/00s/2016/Billboard-2016-05-07.pdf" class="uri">https://www.worldradiohistory.com/Archive-All-Music/Billboard/00s/2016/Billboard-2016-05-07.pdf</a></td>
-<td align="left">Late April–May 2016</td>
-<td align="left">Renewed listening after Prince’s death</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The posthumous catalog surge is documented, without
-evidence of which age cohort drove this return.</td>
+<td align="left">Chicken Fried</td>
+<td align="left">Zac Brown Band</td>
+<td align="left">2008</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">2008 chart-hit version proposed; earlier 2005 release
+exists. Confirm recording version.</td>
 </tr>
 <tr class="odd">
-<td align="left">case_15</td>
-<td align="left">I Will Always Love You</td>
-<td align="left"><a href="https://www.avclub.com/whitney-houstons-i-will-always-love-you-back-in-billb-1798229895" class="uri">https://www.avclub.com/whitney-houstons-i-will-always-love-you-back-in-billb-1798229895</a></td>
-<td align="left">February 2012</td>
-<td align="left">Renewed listening after Whitney Houston’s death</td>
-<td align="left">Younger listeners become the primary consumers shaping
-hits while music made by the older generation remains in circulation
-(Evolution mechanism).</td>
-<td align="left">insufficient evidence</td>
-<td align="left">The posthumous return is documented, but listener ages
-are unavailable.</td>
+<td align="left">Wonderwall</td>
+<td align="left">Oasis</td>
+<td align="left">1995</td>
+<td align="left">Provisional - release-group year corroborated</td>
+<td align="left">Original album or single release-group year supports
+the proposed year; track membership and recording version still require
+confirmation.</td>
 </tr>
 </tbody>
 </table>
 </div>
-<div id="descriptive-summaries" class="section level2">
-<h2>Descriptive summaries</h2>
-<pre class="r"><code>cases |&gt;
-  select(age_at_resurgence_years, peak_rank, weeks_charted) |&gt;
-  summary()</code></pre>
+<div id="describe-the-eligible-comebacks" class="section level2">
+<h2>Describe the eligible comebacks</h2>
+<p>No. 1 is the best peak rank. Age can be missing for a partial release
+date even when the available information confirms the 10-year
+cutoff.</p>
+<pre class="r"><code>if (n_eligible_runs &gt; 0L) {
+  eligible_runs |&gt;
+    select(age_at_resurgence_years, peak_rank, weeks_charted) |&gt;
+    summary()
+} else {
+  cat(&quot;No runs currently meet the release-date criteria.&quot;)
+}</code></pre>
 <pre><code>##  age_at_resurgence_years   peak_rank     weeks_charted   
-##  Min.   :10.40           Min.   : 3.00   Min.   : 1.000  
-##  1st Qu.:21.15           1st Qu.:21.50   1st Qu.: 1.000  
-##  Median :30.50           Median :34.00   Median : 2.000  
-##  Mean   :28.29           Mean   :36.53   Mean   : 4.867  
-##  3rd Qu.:35.25           3rd Qu.:45.50   3rd Qu.: 4.000  
-##  Max.   :43.60           Max.   :91.00   Max.   :23.000</code></pre>
-<pre class="r"><code>cases |&gt;
-  mutate(documented_trigger = if_else(
-    blank(documented_trigger), &quot;No trigger documented&quot;, documented_trigger
-  )) |&gt;
-  count(documented_trigger, sort = TRUE) |&gt;
-  knitr::kable()</code></pre>
-<table>
-<thead>
-<tr class="header">
-<th align="left">documented_trigger</th>
-<th align="right">n</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td align="left">TikTok virality</td>
-<td align="right">2</td>
-</tr>
-<tr class="even">
-<td align="left">Bohemian Rhapsody biopic</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">Deadpool &amp; Wolverine film placement</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Nathan Apodaca’s TikTok video</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">Renewed listening after Chester Bennington’s death</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Renewed listening after DMX’s death</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">Renewed listening after Ozzy Osbourne’s death</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Renewed listening after Prince’s death</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">Renewed listening after Whitney Houston’s death</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Stranger Things season 4</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">Stranger Things series finale</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Super Bowl LVII halftime performance</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">The Batman film placement</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">Viral TikTok dance following a tour performance with a
-fan</td>
-<td align="right">1</td>
-</tr>
-</tbody>
-</table>
-<pre class="r"><code>cases |&gt;
-  count(bailey_assessment, sort = TRUE) |&gt;
-  knitr::kable()</code></pre>
-<table>
-<thead>
-<tr class="header">
-<th align="left">bailey_assessment</th>
-<th align="right">n</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td align="left">insufficient evidence</td>
-<td align="right">14</td>
-</tr>
-<tr class="even">
-<td align="left">partly supports</td>
-<td align="right">1</td>
-</tr>
-</tbody>
-</table>
+##  Min.   :10.0            Min.   : 1.00   Min.   : 1.000  
+##  1st Qu.:11.3            1st Qu.:10.00   1st Qu.: 1.000  
+##  Median :13.9            Median :26.00   Median : 3.000  
+##  Mean   :16.1            Mean   :24.39   Mean   : 3.814  
+##  3rd Qu.:21.3            3rd Qu.:38.00   3rd Qu.: 5.000  
+##  Max.   :33.7            Max.   :50.00   Max.   :29.000  
+##  NAs    :38</code></pre>
 </div>
 <div id="export-the-dashboard-dataset" class="section level2">
 <h2>Export the dashboard dataset</h2>
-<pre class="r"><code>stopifnot(
-  nrow(validation_issues) == 0L,
-  nrow(cases) == 15L,
-  anyDuplicated(cases$case_id) == 0L
-)
+<p>After the structural checks pass, export one row per run that passes
+the release-date screen. Pending and excluded runs remain in the
+validation report.</p>
+<pre class="r"><code>dashboard_path &lt;- &quot;../data/processed/billboard_resurgence_dashboard.csv&quot;
 
-readr::write_csv(
-  cases,
-  &quot;../data/processed/resurgence_dashboard.csv&quot;,
-  na = &quot;&quot;
-)</code></pre>
+if (nrow(validation_issues) &gt; 0L) {
+  cat(&quot;Export skipped because validation found issues. Check the table above.&quot;)
+} else if (n_eligible_runs == 0L) {
+  cat(&quot;Export skipped because no runs currently meet the release-date criteria.&quot;)
+} else {
+  write_csv(eligible_runs, dashboard_path, na = &quot;&quot;)
+  cat(&quot;Exported&quot;, n_eligible_runs, &quot;date-screened working runs (including provisional recordings) to&quot;, dashboard_path)
+}</code></pre>
+<pre><code>## Exported 59 date-screened working runs (including provisional recordings) to ../data/processed/billboard_resurgence_dashboard.csv</code></pre>
 </div>
 
 

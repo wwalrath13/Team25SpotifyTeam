@@ -442,9 +442,9 @@ display: none;
 
 <div id="TOC">
 <ul>
-<li><a href="#source-1-articles-on-older-songs-llm-structured-extraction" id="toc-source-1-articles-on-older-songs-llm-structured-extraction">Source
-1: Articles on Older Songs (LLM Structured Extraction)</a></li>
-<li><a href="#source-2-musicbrainz-api" id="toc-source-2-musicbrainz-api">Source 2: MusicBrainz (API)</a>
+<li><a href="#supporting-research-published-articles-on-older-songs" id="toc-supporting-research-published-articles-on-older-songs">Supporting
+Research: Published Articles on Older Songs</a></li>
+<li><a href="#source-1-musicbrainz-api" id="toc-source-1-musicbrainz-api">Source 1: MusicBrainz (API)</a>
 <ul>
 <li><a href="#running-this-notebook" id="toc-running-this-notebook">Running this notebook</a></li>
 <li><a href="#load-packages" id="toc-load-packages">Load
@@ -471,29 +471,41 @@ and Save Multiple Song Results</a></li>
 limitations</a></li>
 <li><a href="#next-steps" id="toc-next-steps">Next steps</a></li>
 </ul></li>
-<li><a href="#source-3-billboard-hot-100-web-scraping" id="toc-source-3-billboard-hot-100-web-scraping">Source 3: Billboard Hot
-100 (web scraping)</a></li>
-<li><a href="#save-the-raw-data" id="toc-save-the-raw-data">Save the raw
-data</a></li>
+<li><a href="#source-2-billboard-hot-100-web-scraping" id="toc-source-2-billboard-hot-100-web-scraping">Source 2: Billboard Hot
+100 (Web Scraping)</a>
+<ul>
+<li><a href="#acquisition-workflow" id="toc-acquisition-workflow">Acquisition workflow</a></li>
+<li><a href="#read-the-acquired-chart-history" id="toc-read-the-acquired-chart-history">Read the acquired chart
+history</a></li>
+<li><a href="#read-older-song-candidates" id="toc-read-older-song-candidates">Read older-song candidates</a></li>
+<li><a href="#source-limitations-1" id="toc-source-limitations-1">Source
+limitations</a></li>
+</ul></li>
+<li><a href="#source-3-google-trends-csv-exports" id="toc-source-3-google-trends-csv-exports">Source 3: Google Trends (CSV
+Exports)</a>
+<ul>
+<li><a href="#document-and-retain-exports" id="toc-document-and-retain-exports">Document and retain
+exports</a></li>
+<li><a href="#source-limitations-2" id="toc-source-limitations-2">Source
+limitations</a></li>
+</ul></li>
+<li><a href="#acquisition-outputs-and-next-steps" id="toc-acquisition-outputs-and-next-steps">Acquisition outputs and next
+steps</a></li>
 </ul>
 </div>
 
-<div id="source-1-articles-on-older-songs-llm-structured-extraction" class="section level2">
-<h2>Source 1: Articles on Older Songs (LLM Structured Extraction)</h2>
+<div id="supporting-research-published-articles-on-older-songs" class="section level2">
+<h2>Supporting Research: Published Articles on Older Songs</h2>
 <p><strong>Team member:</strong> Elizabeth</p>
-<p><strong>Sources:</strong> Articles discussing the resurgence of older
-songs, including material related to Guy Zapoleon’s Radio Theory,
-Strauss–Howe Generational Theory, and Matt Bailey’s Generational Music
-Cycle Framework.</p>
-<p><strong>What one row is:</strong> One claim or observation extracted
-from a specific article, including its source, publication date (if
-available), and supporting evidence.</p>
-<p><strong>Purpose:</strong> Explore possible explanations for why older
-songs become popular again, including nostalgia, generational
-preferences, and recurring music trends.</p>
+<p><strong>Sources:</strong> Published reporting on older songs that
+returned to the Hot 100.</p>
+<p><strong>Fields:</strong> Article URL, reported comeback period, and
+documented trigger when available.</p>
+<p><strong>Purpose:</strong> Provide context for individual comebacks in
+the project <em>Are Older Songs More Popular Today?</em></p>
 </div>
-<div id="source-2-musicbrainz-api" class="section level2">
-<h2>Source 2: MusicBrainz (API)</h2>
+<div id="source-1-musicbrainz-api" class="section level2">
+<h2>Source 1: MusicBrainz (API)</h2>
 <p><strong>Team member:</strong> Zina</p>
 <p><strong>Source:</strong> <a href="https://musicbrainz.org/doc/MusicBrainz_API" class="uri">https://musicbrainz.org/doc/MusicBrainz_API</a></p>
 <p><strong>What one row is:</strong> One recording returned by the
@@ -512,9 +524,9 @@ shown for reference.</p>
 Parameters</strong> and enable <code>run_musicbrainz</code>, or run
 <strong>Load packages</strong> and <strong>Steps 7–9</strong>
 individually in RStudio. The batch expects
-<code>../data/raw/resurged_songs.csv</code> relative to the notebook
-folder. A successful batch writes
-<code>../data/raw/musicbrainz_multiple_songs.csv</code>. A failed
+<code>../data/processed/billboard_older_song_candidates.csv</code>
+relative to the notebook folder. A successful batch writes
+<code>../data/raw/musicbrainz_billboard_candidates.csv</code>. A failed
 request can stop the batch before it writes the file, so check the
 output date before using it.</p>
 </div>
@@ -734,12 +746,15 @@ writeLines(
 <div id="step-7-search-musicbrainz-for-multiple-songs" class="section level3">
 <h3>Step 7: Search MusicBrainz for Multiple Songs</h3>
 <pre class="r"><code>test_songs &lt;- read_csv(
-  &quot;../data/raw/resurged_songs.csv&quot;,
-  show_col_types = FALSE
+  &quot;../data/processed/billboard_older_song_candidates.csv&quot;,
+  col_types = cols_only(
+    song_title = col_character(),
+    artist_name = col_character()
+  )
 ) |&gt;
   transmute(
-    song_title = trimws(gsub(&quot;[“”]&quot;, &quot;&quot;, Song)),
-    artist = trimws(Artist)
+    song_title = trimws(song_title),
+    artist = trimws(artist_name)
   ) |&gt;
   filter(
     !is.na(song_title), song_title != &quot;&quot;,
@@ -747,7 +762,52 @@ writeLines(
   ) |&gt;
   distinct()
 
-test_songs</code></pre>
+print(test_songs, n = Inf)</code></pre>
+<pre><code>## # A tibble: 42 × 2
+##    song_title                                               artist              
+##    &lt;chr&gt;                                                    &lt;chr&gt;               
+##  1 The Star Spangled Banner                                 &quot;Whitney Houston Fe…
+##  2 I Will Always Love You                                   &quot;Whitney Houston&quot;   
+##  3 All I Want For Christmas Is You                          &quot;Mariah Carey&quot;      
+##  4 Only Time                                                &quot;Enya&quot;              
+##  5 Work It                                                  &quot;Missy \&quot;Misdemeano…
+##  6 Get Ur Freak On                                          &quot;Missy \&quot;Misdemeano…
+##  7 1999                                                     &quot;Prince&quot;            
+##  8 My Boo                                                   &quot;Ghost Town DJ&#39;s&quot;   
+##  9 Numb                                                     &quot;Linkin Park&quot;       
+## 10 In The End                                               &quot;Linkin Park&quot;       
+## 11 Bohemian Rhapsody                                        &quot;Queen&quot;             
+## 12 Ruff Ryders&#39; Anthem                                      &quot;DMX&quot;               
+## 13 Party Up (Up In Here)                                    &quot;DMX&quot;               
+## 14 X Gon&#39; Give It To Ya                                     &quot;DMX&quot;               
+## 15 It&#39;s Beginning To Look A Lot Like Christmas              &quot;Michael Buble&quot;     
+## 16 Mistletoe                                                &quot;Justin Bieber&quot;     
+## 17 Still D.R.E.                                             &quot;Dr. Dre Featuring …
+## 18 The Next Episode                                         &quot;Dr. Dre Featuring …
+## 19 Lose Yourself                                            &quot;Eminem&quot;            
+## 20 Sure Thing                                               &quot;Miguel&quot;            
+## 21 Umbrella                                                 &quot;Rihanna Featuring …
+## 22 Diamonds                                                 &quot;Rihanna&quot;           
+## 23 We Found Love                                            &quot;Rihanna Featuring …
+## 24 Party In The U.S.A.                                      &quot;Miley Cyrus&quot;       
+## 25 Underneath The Tree                                      &quot;Kelly Clarkson&quot;    
+## 26 Rockin&#39; Around The Christmas Tree                        &quot;Brenda Lee&quot;        
+## 27 The Christmas Song (Merry Christmas To You)              &quot;Nat \&quot;King\&quot; Cole&quot; 
+## 28 Yeah!                                                    &quot;Usher Featuring Li…
+## 29 Bye Bye Bye                                              &quot;*NSYNC&quot;            
+## 30 Thriller                                                 &quot;Michael Jackson&quot;   
+## 31 Santa Tell Me                                            &quot;Ariana Grande&quot;     
+## 32 Courtesy Of The Red, White And Blue (The Angry American) &quot;Toby Keith&quot;        
+## 33 Mama, I&#39;m Coming Home                                    &quot;Ozzy Osbourne&quot;     
+## 34 Trap Queen                                               &quot;Fetty Wap&quot;         
+## 35 Beauty And A Beat                                        &quot;Justin Bieber Feat…
+## 36 Baby                                                     &quot;Justin Bieber Feat…
+## 37 Confident                                                &quot;Justin Bieber Feat…
+## 38 Billie Jean                                              &quot;Michael Jackson&quot;   
+## 39 Chicken Fried                                            &quot;Zac Brown Band&quot;    
+## 40 American Kids                                            &quot;Kenny Chesney&quot;     
+## 41 Wonderwall                                               &quot;Oasis&quot;             
+## 42 Lush Life                                                &quot;Zara Larsson&quot;</code></pre>
 </div>
 <div id="step-8-retrieve-recording-information-for-each-song" class="section level3">
 <h3>Step 8: Retrieve Recording Information for Each Song</h3>
@@ -758,9 +818,16 @@ search_musicbrainz &lt;- function(song_title, artist) {
   Sys.sleep(1.1)
 
   # Build the search query
+  escape_phrase &lt;- function(x) {
+    chars &lt;- strsplit(x, &quot;&quot;, fixed = TRUE)[[1]]
+    paste0(ifelse(chars %in% c(intToUtf8(92), &#39;&quot;&#39;),
+                  paste0(intToUtf8(92), chars), chars), collapse = &quot;&quot;)
+  }
+
+  # Escape embedded quotes in Billboard credits.
   search_query &lt;- paste0(
-    &#39;recording:&quot;&#39;, song_title,
-    &#39;&quot; AND artist:&quot;&#39;, artist, &#39;&quot;&#39;
+    &#39;recording:&quot;&#39;, escape_phrase(song_title),
+    &#39;&quot; AND artist:&quot;&#39;, escape_phrase(artist), &#39;&quot;&#39;
   )
 
   # Request recording information
@@ -797,6 +864,7 @@ search_musicbrainz &lt;- function(song_title, artist) {
         searched_title = song_title,
         searched_artist = artist,
         title = x$title,
+        
         recording_id = x$id,
         first_release_date = if (
           is.null(x[[&quot;first-release-date&quot;]])
@@ -814,8 +882,10 @@ search_musicbrainz &lt;- function(song_title, artist) {
 </div>
 <div id="step-9-collect-and-save-multiple-song-results" class="section level3">
 <h3>Step 9: Collect and Save Multiple Song Results</h3>
-<pre class="r"><code>cache_path &lt;- &quot;../data/raw/musicbrainz_search_cache.rds&quot;
-output_path &lt;- &quot;../data/raw/musicbrainz_multiple_songs.csv&quot;
+<pre class="r"><code>dir.create(&quot;../data/raw&quot;, recursive = TRUE, showWarnings = FALSE)
+
+cache_path &lt;- &quot;../data/raw/musicbrainz_search_cache.rds&quot;
+output_path &lt;- &quot;../data/raw/musicbrainz_billboard_candidates.csv&quot;
 
 search_cache &lt;- if (file.exists(cache_path)) {
   readRDS(cache_path)
@@ -843,7 +913,38 @@ for (i in seq_len(nrow(test_songs))) {
   saveRDS(search_cache, cache_path)
 }
 
-all_song_results &lt;- bind_rows(search_cache[song_keys])
+retry_artists &lt;- c(
+  &quot;Umbrella&quot; = &quot;Rihanna&quot;,
+  &quot;Baby&quot; = &quot;Justin Bieber&quot;,
+  &quot;Confident&quot; = &quot;Justin Bieber&quot;,
+  &quot;The Star Spangled Banner&quot; = &quot;Whitney Houston&quot;
+)
+
+batch_results &lt;- search_cache[song_keys]
+for (i in which(vapply(batch_results, nrow, integer(1)) == 0L)) {
+  pair &lt;- test_songs[i, ]
+  lead_artist &lt;- unname(retry_artists[pair$song_title])
+  if (is.na(lead_artist)) next
+
+  retry_key &lt;- paste(lead_artist, pair$song_title, sep = &quot; | &quot;)
+  if (!retry_key %in% names(search_cache)) {
+    search_cache[[retry_key]] &lt;- search_musicbrainz(pair$song_title, lead_artist)
+    saveRDS(search_cache, cache_path)
+  }
+
+  retry_result &lt;- search_cache[[retry_key]]
+  if (nrow(retry_result) &gt; 0L) {
+    batch_results[[i]] &lt;- retry_result |&gt;
+      mutate(searched_artist = pair$artist, lookup_artist = lead_artist)
+  }
+}
+
+cat(&quot;Song–artist pairs with no recording results:\n&quot;)</code></pre>
+<pre><code>## Song–artist pairs with no recording results:</code></pre>
+<pre class="r"><code>print(test_songs[vapply(batch_results, nrow, integer(1)) == 0L, ], n = Inf)</code></pre>
+<pre><code>## # A tibble: 0 × 2
+## # ℹ 2 variables: song_title &lt;chr&gt;, artist &lt;chr&gt;</code></pre>
+<pre class="r"><code>all_song_results &lt;- bind_rows(batch_results)
 
 if (nrow(all_song_results) == 0L) {
   stop(&quot;No candidate searches returned recordings. The CSV was not updated.&quot;)
@@ -854,9 +955,94 @@ all_song_results &lt;- all_song_results |&gt;
   arrange(searched_artist, searched_title, release_year)
 
 all_song_results |&gt;
-  count(searched_title, searched_artist)
-
-write_csv(all_song_results, output_path)</code></pre>
+  count(searched_title, searched_artist)</code></pre>
+<pre><code>##                                              searched_title
+## 1                                                      1999
+## 2                           All I Want For Christmas Is You
+## 3                                             American Kids
+## 4                                                      Baby
+## 5                                         Beauty And A Beat
+## 6                                               Billie Jean
+## 7                                         Bohemian Rhapsody
+## 8                                               Bye Bye Bye
+## 9                                             Chicken Fried
+## 10                                                Confident
+## 11 Courtesy Of The Red, White And Blue (The Angry American)
+## 12                                                 Diamonds
+## 13                                          Get Ur Freak On
+## 14                                   I Will Always Love You
+## 15                                               In The End
+## 16              It&#39;s Beginning To Look A Lot Like Christmas
+## 17                                            Lose Yourself
+## 18                                                Lush Life
+## 19                                    Mama, I&#39;m Coming Home
+## 20                                                Mistletoe
+## 21                                                   My Boo
+## 22                                                     Numb
+## 23                                                Only Time
+## 24                                      Party In The U.S.A.
+## 25                                    Party Up (Up In Here)
+## 26                        Rockin&#39; Around The Christmas Tree
+## 27                                      Ruff Ryders&#39; Anthem
+## 28                                            Santa Tell Me
+## 29                                             Still D.R.E.
+## 30                                               Sure Thing
+## 31              The Christmas Song (Merry Christmas To You)
+## 32                                         The Next Episode
+## 33                                 The Star Spangled Banner
+## 34                                                 Thriller
+## 35                                               Trap Queen
+## 36                                                 Umbrella
+## 37                                      Underneath The Tree
+## 38                                            We Found Love
+## 39                                               Wonderwall
+## 40                                                  Work It
+## 41                                     X Gon&#39; Give It To Ya
+## 42                                                    Yeah!
+##                                                         searched_artist  n
+## 1                                                                Prince 25
+## 2                                                          Mariah Carey 25
+## 3                                                         Kenny Chesney  2
+## 4                                      Justin Bieber Featuring Ludacris 22
+## 5                                   Justin Bieber Featuring Nicki Minaj  1
+## 6                                                       Michael Jackson 25
+## 7                                                                 Queen 25
+## 8                                                                *NSYNC 25
+## 9                                                        Zac Brown Band 11
+## 10                            Justin Bieber Featuring Chance the Rapper  5
+## 11                                                           Toby Keith  4
+## 12                                                              Rihanna 25
+## 13                                          Missy &quot;Misdemeanor&quot; Elliott 25
+## 14                                                      Whitney Houston 25
+## 15                                                          Linkin Park 25
+## 16                                                        Michael Buble  7
+## 17                                                               Eminem 25
+## 18                                                         Zara Larsson 15
+## 19                                                        Ozzy Osbourne 25
+## 20                                                        Justin Bieber 12
+## 21                                                      Ghost Town DJ&#39;s 25
+## 22                                                          Linkin Park 25
+## 23                                                                 Enya 25
+## 24                                                          Miley Cyrus 21
+## 25                                                                  DMX 25
+## 26                                                           Brenda Lee 25
+## 27                                                                  DMX 25
+## 28                                                        Ariana Grande  8
+## 29                                         Dr. Dre Featuring Snoop Dogg  4
+## 30                                                               Miguel 14
+## 31                                                      Nat &quot;King&quot; Cole 25
+## 32                                         Dr. Dre Featuring Snoop Dogg  2
+## 33 Whitney Houston Featuring The Florida Orchestra / Maestro Jahja Ling  3
+## 34                                                      Michael Jackson 25
+## 35                                                            Fetty Wap 24
+## 36                                              Rihanna Featuring Jay-Z 25
+## 37                                                       Kelly Clarkson  8
+## 38                                      Rihanna Featuring Calvin Harris  1
+## 39                                                                Oasis 25
+## 40                                          Missy &quot;Misdemeanor&quot; Elliott 25
+## 41                                                                  DMX 25
+## 42                                   Usher Featuring Lil Jon &amp; Ludacris  4</code></pre>
+<pre class="r"><code>write_csv(all_song_results, output_path)</code></pre>
 </div>
 <div id="source-limitations" class="section level3">
 <h3>Source limitations</h3>
@@ -882,29 +1068,240 @@ each match against its original release before calculating its age.</li>
 </div>
 <div id="next-steps" class="section level3">
 <h3>Next steps</h3>
-<p>Verify the original recording IDs and release dates or years for the
-four pilot songs, then continue in the agreed screening order. Match
-each verified recording to its documented Hot 100 resurgence and
-calculate its age at the first chart week of that run.</p>
+<p>Review the MusicBrainz candidates against the original release of the
+recording that charted. Check featured credits and distinguish original
+recordings from alternative versions and later reissues. The retry
+output keeps the Billboard credit in <code>searched_artist</code> and
+records the lead artist used for the retry in
+<code>lookup_artist</code>.</p>
+<p>Add reviewed dates to the existing <code>release_date</code> column
+in <code>data/processed/billboard_older_song_candidates.csv</code>.
+Match on Westin’s exact song and artist fields and repeat each reviewed
+date across its chart weeks. Preserve the precision you can verify and
+leave unresolved dates blank. The comeback sample uses releases from
+1990 onward that were at least 10 years old when their verified chart
+run began.</p>
 </div>
 </div>
-<div id="source-3-billboard-hot-100-web-scraping" class="section level2">
-<h2>Source 3: Billboard Hot 100 (web scraping)</h2>
+<div id="source-2-billboard-hot-100-web-scraping" class="section level2">
+<h2>Source 2: Billboard Hot 100 (Web Scraping)</h2>
 <p><strong>Team member:</strong> Westin</p>
-<p><strong>Source:</strong> <a href="https://www.billboard.com/charts/hot-100/1990-01-06/" class="uri">https://www.billboard.com/charts/hot-100/1990-01-06/</a></p>
-<p><strong>What one row is:</strong> One song appearing on the Billboard
-Hot 100 for a particular chart week, including its rank, title, and
-artist.</p>
-<p><strong>Purpose:</strong> Collect historical chart information to
-examine whether older songs appear on popular music charts over
-time.</p>
+<p><strong>Source:</strong> <a href="https://www.billboard.com/charts/hot-100/" class="uri">https://www.billboard.com/charts/hot-100/</a></p>
+<p><strong>Acquisition method:</strong> Web scraping in R using
+<code>rvest</code>, <code>dplyr</code>, <code>readr</code>, and
+<code>stringr</code>.</p>
+<p><strong>Requested chart coverage:</strong> January 6, 1990 through
+November 7, 2026. Actual coverage depends on the successfully acquired
+weeks.</p>
+<p><strong>What one row is:</strong> One song’s appearance on the Hot
+100 during a particular chart week.</p>
+<p><strong>Variables:</strong> <code>chart_date</code>,
+<code>chart_position</code>, <code>song_title</code>, and
+<code>artist_name</code>.</p>
+<p><strong>Purpose:</strong> Examine historical chart performance and
+identify potential older-song resurgences over time.</p>
+<div id="acquisition-workflow" class="section level3">
+<h3>Acquisition workflow</h3>
+<p>Westin’s separate notebook, <em>Billboard scrape post office</em>,
+documents how weekly charts are requested, how song titles and artist
+credits are extracted, how 100 entries are checked, and how individual
+weekly CSVs are saved and combined. The scraping loop is not executed by
+this notebook.</p>
 </div>
-<div id="save-the-raw-data" class="section level2">
-<h2>Save the raw data</h2>
-<p>Each team member should save their acquired data to
-<code>../data/raw/</code> as a separate file.</p>
-<p>The raw files will be used during the cleaning, merging, and
-validation stages of the project.</p>
+<div id="read-the-acquired-chart-history" class="section level3">
+<h3>Read the acquired chart history</h3>
+<pre class="r"><code>library(dplyr)
+library(readr)
+
+billboard &lt;- read_csv(
+  &quot;../data/processed/billboard_combined.csv&quot;,
+  col_types = cols_only(
+    chart_date = col_date(),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+
+billboard |&gt;
+  summarise(
+    total_rows = n(),
+    chart_weeks = n_distinct(chart_date),
+    earliest_chart = min(chart_date),
+    latest_chart = max(chart_date)
+  )</code></pre>
+<pre><code>## # A tibble: 1 × 4
+##   total_rows chart_weeks earliest_chart latest_chart
+##        &lt;int&gt;       &lt;int&gt; &lt;date&gt;         &lt;date&gt;      
+## 1     192300        1923 1990-01-06     2026-11-07</code></pre>
+<pre class="r"><code>expected_weeks &lt;- seq.Date(
+  as.Date(&quot;1990-01-06&quot;), as.Date(&quot;2026-11-07&quot;), by = &quot;week&quot;
+)
+
+coverage &lt;- tibble(chart_date = expected_weeks) |&gt;
+  left_join(
+    billboard |&gt; count(chart_date, name = &quot;entries&quot;),
+    by = &quot;chart_date&quot;
+  ) |&gt;
+  mutate(entries = coalesce(entries, 0L))
+
+coverage |&gt;
+  summarise(
+    expected_weeks = n(),
+    complete_weeks = sum(entries == 100L),
+    missing_weeks = sum(entries == 0L),
+    other_incomplete_weeks = sum(entries != 0L &amp; entries != 100L)
+  )</code></pre>
+<pre><code>## # A tibble: 1 × 4
+##   expected_weeks complete_weeks missing_weeks other_incomplete_weeks
+##            &lt;int&gt;          &lt;int&gt;         &lt;int&gt;                  &lt;int&gt;
+## 1           1923           1923             0                      0</code></pre>
+</div>
+<div id="read-older-song-candidates" class="section level3">
+<h3>Read older-song candidates</h3>
+<pre class="r"><code>billboard_candidates &lt;- read_csv(
+  &quot;../data/processed/billboard_older_song_candidates.csv&quot;,
+  col_types = cols(.default = col_character())
+)
+
+billboard_candidates |&gt;
+  summarise(
+    candidate_rows = n(),
+    unique_songs = n_distinct(song_title, artist_name)
+  )</code></pre>
+<pre><code>## # A tibble: 1 × 2
+##   candidate_rows unique_songs
+##            &lt;int&gt;        &lt;int&gt;
+## 1            274           42</code></pre>
+<p>The candidate file uses earlier observed chart appearances to
+identify potential resurgences. MusicBrainz provides recording release
+information to establish the age of each song. The candidate file is not
+a complete census of older songs on the chart.</p>
+</div>
+<div id="source-limitations-1" class="section level3">
+<h3>Source limitations</h3>
+<ul>
+<li>The earliest observed chart appearance is not necessarily the
+original release date.</li>
+<li>Chart history before 1990 is unavailable in this dataset.</li>
+<li>Missing chart weeks can affect the identification of consecutive
+runs.</li>
+<li>Chart positions describe relative chart performance, not absolute
+listener counts.</li>
+<li>Changes in Billboard chart methodology over time may affect
+historical comparisons.</li>
+</ul>
+</div>
+</div>
+<div id="source-3-google-trends-csv-exports" class="section level2">
+<h2>Source 3: Google Trends (CSV Exports)</h2>
+<p><strong>Team member:</strong> Elizabeth</p>
+<p><strong>Source:</strong> <a href="https://trends.google.com/trends/" class="uri">https://trends.google.com/trends/</a></p>
+<p><strong>Acquisition method:</strong> Download Interest Over Time CSV
+exports.</p>
+<p><strong>Geography:</strong> United States.</p>
+<p><strong>Requested period:</strong> 2004 onward.</p>
+<p><strong>Frequency:</strong> Monthly.</p>
+<p><strong>What one row is:</strong> One month of relative search
+interest for a selected song or query.</p>
+<p><strong>Purpose:</strong> Examine search interest before, during, and
+after chart resurgences.</p>
+<div id="document-and-retain-exports" class="section level3">
+<h3>Document and retain exports</h3>
+<p>Save the original exports in <code>../data/raw/google_trends/</code>.
+Record each query or topic, geography, time range, search type, and
+export date. Match the pilot exports to the current candidate sample by
+song and artist, rather than assuming the old case IDs are
+interchangeable. Acquire additional exports for the revised sample as
+needed.</p>
+<pre class="r"><code>trends_files &lt;- list.files(
+  &quot;../data/raw/google_trends&quot;,
+  pattern = &quot;[.]csv$&quot;,
+  full.names = FALSE
+)
+
+tibble(file_name = trends_files)</code></pre>
+<pre><code>## # A tibble: 15 × 1
+##    file_name      
+##    &lt;chr&gt;          
+##  1 case_01_RSI.csv
+##  2 case_02_RSI.csv
+##  3 case_03_RSI.csv
+##  4 case_04_RSI.csv
+##  5 case_05_RSI.csv
+##  6 case_06_RSI.csv
+##  7 case_07_RSI.csv
+##  8 case_08_RSI.csv
+##  9 case_09_RSI.csv
+## 10 case_10_RSI.csv
+## 11 case_11_RSI.csv
+## 12 case_12_RSI.csv
+## 13 case_13_RSI.csv
+## 14 case_14_RSI.csv
+## 15 case_15_RSI.csv</code></pre>
+<p>The cleaning stage will standardize the monthly date and relative
+search interest columns and attach the appropriate song and artist
+identifiers.</p>
+</div>
+<div id="source-limitations-2" class="section level3">
+<h3>Source limitations</h3>
+<ul>
+<li>The index ranges from 0 to 100, with 100 representing peak relative
+interest within the selected query and period.</li>
+<li>A zero can indicate insufficient data.</li>
+<li>Independently normalized exports do not represent directly
+comparable search volumes across songs.</li>
+<li>Search interest does not measure streams, sales, or unique
+listeners.</li>
+<li>Coverage from 2004 onward limits comparisons with earlier chart
+appearances.</li>
+</ul>
+</div>
+</div>
+<div id="acquisition-outputs-and-next-steps" class="section level2">
+<h2>Acquisition outputs and next steps</h2>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Source</th>
+<th>Files</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>MusicBrainz</td>
+<td><code>data/raw/musicbrainz_billboard_candidates.csv</code></td>
+<td>Review recording matches and release dates</td>
+</tr>
+<tr class="even">
+<td>Billboard</td>
+<td><code>data/processed/billboard_combined.csv</code>,
+<code>data/processed/billboard_older_song_candidates.csv</code></td>
+<td>Merge release dates and reconstruct chart runs</td>
+</tr>
+<tr class="odd">
+<td>Google Trends</td>
+<td><code>data/raw/google_trends/*.csv</code></td>
+<td>Standardize and match monthly search-interest series</td>
+</tr>
+</tbody>
+</table>
+<p>Preserve raw files and document changes in the cleaning notebook. Run
+<code>02_clean.Rmd</code>, <code>03_merge.Rmd</code>, and
+<code>04_validate.Rmd</code> in sequence.</p>
+<p>To address <em>Are Older Songs More Popular Today?</em>, compare
+older-song chart representation across time using consistent definitions
+and observed chart coverage. The candidate sample and search-interest
+series provide descriptive evidence about selected comebacks; they
+cannot alone establish a trend for all older songs.</p>
 </div>
 
 

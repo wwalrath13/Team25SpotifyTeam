@@ -442,25 +442,63 @@ display: none;
 
 <div id="TOC">
 <ul>
-<li><a href="#read-the-inputs" id="toc-read-the-inputs">Read the
-inputs</a></li>
-<li><a href="#match-cases-to-billboard" id="toc-match-cases-to-billboard">Match cases to Billboard</a></li>
-<li><a href="#check-the-matched-chart-weeks" id="toc-check-the-matched-chart-weeks">Check the matched chart
-weeks</a></li>
-<li><a href="#summarize-and-save-the-working-merge" id="toc-summarize-and-save-the-working-merge">Summarize and save the
-working merge</a></li>
+<li><a href="#read-the-billboard-data" id="toc-read-the-billboard-data">Read the Billboard data</a></li>
+<li><a href="#check-reviewed-release-dates" id="toc-check-reviewed-release-dates">Check reviewed release
+dates</a></li>
+<li><a href="#reconstruct-consecutive-chart-runs" id="toc-reconstruct-consecutive-chart-runs">Reconstruct consecutive
+chart runs</a></li>
+<li><a href="#calculate-age-and-screen-eligibility" id="toc-calculate-age-and-screen-eligibility">Calculate age and screen
+eligibility</a></li>
+<li><a href="#save-the-working-merge" id="toc-save-the-working-merge">Save the working merge</a></li>
 </ul>
 </div>
 
-<div id="read-the-inputs" class="section level2">
-<h2>Read the inputs</h2>
-<p>The cases CSV contains one row per selected resurgence. Each case has
-a unique ID and a confirmed Billboard chart week within the run
-described by the article. Enter dates as <code>YYYY-MM-DD</code>. If the
-source provides only the original release year, leave the release date
-blank. Leave the trigger blank when the article gives none.</p>
-<pre class="r"><code>library(dplyr)
-library(readr)
+<div id="read-the-billboard-data" class="section level2">
+<h2>Read the Billboard data</h2>
+<p>The candidate file supplies chart weeks to investigate and the
+reviewed <code>release_date</code> for each recording. The full Hot 100
+history supplies the surrounding weeks needed to reconstruct each run.
+Read release dates as text to preserve full dates, year-month dates, and
+year-only dates.</p>
+<pre class="r"><code>billboard &lt;- read_csv(
+  &quot;../data/processed/billboard_combined.csv&quot;,
+  col_types = cols_only(
+    chart_date = col_date(),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+candidates &lt;- read_csv(
+  &quot;../data/processed/billboard_older_song_candidates.csv&quot;,
+  col_types = cols_only(
+    chart_date = col_character(),
+    song_title = col_character(),
+    artist_name = col_character(),
+    release_date = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+stop_for_problems(candidates)
+
+candidates &lt;- candidates |&gt;
+  mutate(chart_date = coalesce(
+    as.Date(chart_date, format = &quot;%Y-%m-%d&quot;),
+    as.Date(chart_date, format = &quot;%m/%d/%y&quot;)
+  ))
+
+review &lt;- read_csv(
+  &quot;../data/processed/billboard_candidate_release_dates.csv&quot;,
+  col_types = cols(.default = col_character())
+)
+stop_for_problems(review)
+stopifnot(!anyDuplicated(review[c(&quot;song_title&quot;, &quot;artist_name&quot;)]))
+
+if (!&quot;release_date&quot; %in% names(candidates)) {
+  stop(&quot;Add the release_date column to the Billboard candidate CSV.&quot;)
+}
 
 song_key &lt;- function(x) {
   x &lt;- trimws(x)
@@ -469,85 +507,72 @@ song_key &lt;- function(x) {
   tolower(trimws(x))
 }
 
-billboard &lt;- read_csv(
-  &quot;../data/processed/billboard_combined.csv&quot;,
-  col_types = cols(
-    chart_date = col_date(),
-    chart_position = col_integer(),
-    song_title = col_character(),
-    artist_name = col_character()
+chart_keys &lt;- c(&quot;title_key&quot;, &quot;artist_key&quot;)
+
+candidates &lt;- candidates |&gt;
+  mutate(
+    title_key = song_key(song_title),
+    artist_key = song_key(artist_name),
+    release_date = na_if(trimws(release_date), &quot;&quot;)
   )
-)
-
-cases_path &lt;- &quot;../data/processed/verified_resurgence_cases.csv&quot;
-
-cases &lt;- read_csv(
-  cases_path,
-  col_types = cols(
-    .default = col_character(),
-    confirmed_week = col_date(),
-    original_release_date = col_date(),
-    original_release_year = col_integer()
-  )
-)
-
-stop_for_problems(billboard)
-stop_for_problems(cases)
-
-if (nrow(cases) != 15L) {
-  stop(
-    &quot;Expected 15 cases, but read &quot;, nrow(cases), &quot; from &quot;,
-    normalizePath(cases_path),
-    call. = FALSE
-  )
-}
 
 stopifnot(
-  !anyNA(cases$case_id),
-  all(nzchar(trimws(cases$case_id))),
-  anyDuplicated(cases$case_id) == 0L,
-  !anyNA(cases$confirmed_week)
-)
+  nrow(candidates) &gt; 0L,
+  !anyNA(candidates$chart_date),
+  all(!is.na(candidates$title_key) &amp; nzchar(candidates$title_key)),
+  all(!is.na(candidates$artist_key) &amp; nzchar(candidates$artist_key))
+)</code></pre>
+</div>
+<div id="check-reviewed-release-dates" class="section level2">
+<h2>Check reviewed release dates</h2>
+<p>A reviewed release date applies to every chart week for the same
+song–artist pair. Stop if a pair has conflicting dates.</p>
+<pre class="r"><code>candidate_pairs &lt;- candidates |&gt;
+  distinct(title_key, artist_key, .keep_all = TRUE) |&gt;
+  select(all_of(chart_keys), song_title, artist_name)
 
-cases &lt;- cases |&gt;
+release_dates &lt;- candidates |&gt;
+  filter(!is.na(release_date)) |&gt;
+  select(all_of(chart_keys), release_date) |&gt;
+  distinct()
+
+conflicting_dates &lt;- release_dates |&gt;
+  count(title_key, artist_key) |&gt;
+  filter(n &gt; 1L)
+
+if (nrow(conflicting_dates) &gt; 0L) {
+  print(conflicting_dates)
+  stop(&quot;Resolve conflicting release dates for the listed song–artist pairs.&quot;)
+}</code></pre>
+</div>
+<div id="reconstruct-consecutive-chart-runs" class="section level2">
+<h2>Reconstruct consecutive chart runs</h2>
+<p>A run continues while the song charts every seven days. A candidate
+week selects the full run it belongs to. Several candidate weeks can
+point to the same run, which is counted once.</p>
+<pre class="r"><code>chart_weeks &lt;- billboard |&gt;
   mutate(
     title_key = song_key(song_title),
     artist_key = song_key(artist_name)
-  )</code></pre>
-</div>
-<div id="match-cases-to-billboard" class="section level2">
-<h2>Match cases to Billboard</h2>
-<p>Join on normalized song title and artist. Start a new run when the
-gap between chart appearances differs from seven days. Keep the run
-containing each case’s confirmed chart week.</p>
-<pre class="r"><code>billboard_keys &lt;- billboard |&gt;
-  filter(!is.na(chart_date)) |&gt;
-  transmute(
-    title_key = song_key(song_title),
-    artist_key = song_key(artist_name),
-    chart_date,
-    chart_position
-  )
+  ) |&gt;
+  semi_join(candidate_pairs, by = chart_keys, na_matches = &quot;never&quot;)
 
-case_weeks &lt;- cases |&gt;
-  inner_join(
-    billboard_keys,
-    by = c(&quot;title_key&quot;, &quot;artist_key&quot;),
-    na_matches = &quot;never&quot;,
-    relationship = &quot;many-to-many&quot;
-  )
+invalid_weeks &lt;- chart_weeks |&gt;
+  filter(is.na(chart_date) | is.na(chart_position) |
+           !between(chart_position, 1L, 100L))
 
-duplicate_weeks &lt;- case_weeks |&gt;
-  count(case_id, chart_date) |&gt;
+duplicate_weeks &lt;- chart_weeks |&gt;
+  count(title_key, artist_key, chart_date) |&gt;
   filter(n &gt; 1L)
 
-if (nrow(duplicate_weeks) &gt; 0L) {
+if (nrow(invalid_weeks) &gt; 0L || nrow(duplicate_weeks) &gt; 0L) {
+  print(invalid_weeks)
   print(duplicate_weeks)
-  stop(&quot;Resolve duplicate Billboard weeks for the listed cases.&quot;)
+  stop(&quot;Resolve invalid or duplicate Billboard weeks before building runs.&quot;)
 }
 
-case_weeks &lt;- case_weeks |&gt;
-  group_by(case_id) |&gt;
+chart_weeks &lt;- chart_weeks |&gt;
+  group_by(title_key, artist_key) |&gt;
   arrange(chart_date, .by_group = TRUE) |&gt;
   mutate(
     starts_new_run = is.na(lag(chart_date)) |
@@ -556,132 +581,176 @@ case_weeks &lt;- case_weeks |&gt;
   ) |&gt;
   ungroup()
 
-anchor_runs &lt;- case_weeks |&gt;
-  filter(chart_date == confirmed_week) |&gt;
-  select(case_id, run_id)
+week_keys &lt;- c(chart_keys, &quot;chart_date&quot;)
+run_keys &lt;- c(chart_keys, &quot;run_id&quot;)
 
-unmatched_cases &lt;- cases |&gt;
-  anti_join(anchor_runs, by = &quot;case_id&quot;) |&gt;
-  select(case_id, song_title, artist_name, confirmed_week)
+candidate_weeks &lt;- candidates |&gt;
+  select(all_of(week_keys)) |&gt;
+  distinct()
 
-if (nrow(unmatched_cases) &gt; 0L) {
-  print(unmatched_cases)
-  stop(&quot;Verify the song, artist, and confirmed chart week for the listed cases.&quot;)
+unmatched_weeks &lt;- candidate_weeks |&gt;
+  anti_join(chart_weeks, by = week_keys)
+
+if (nrow(unmatched_weeks) &gt; 0L) {
+  print(unmatched_weeks, n = Inf)
+  stop(&quot;Check the candidate weeks that are missing from the full chart data.&quot;)
 }
 
-resurgence_weeks &lt;- case_weeks |&gt;
-  semi_join(anchor_runs, by = c(&quot;case_id&quot;, &quot;run_id&quot;))</code></pre>
-</div>
-<div id="check-the-matched-chart-weeks" class="section level2">
-<h2>Check the matched chart weeks</h2>
-<p>Compare the matched weeks with the article’s reported period and
-Westin’s tracker. Check any uncertain boundaries against the available
-chart data.</p>
-<pre class="r"><code>tibble(
-  cases_before_join = nrow(cases),
-  chart_rows_after_join = nrow(case_weeks),
-  chart_rows_in_resurgence = nrow(resurgence_weeks)
-)</code></pre>
-<pre><code>## # A tibble: 1 × 3
-##   cases_before_join chart_rows_after_join chart_rows_in_resurgence
-##               &lt;int&gt;                 &lt;int&gt;                    &lt;int&gt;
-## 1                15                   239                       73</code></pre>
-<pre class="r"><code>resurgence_weeks |&gt;
-  select(case_id, song_title, confirmed_week, chart_date, chart_position)</code></pre>
-<pre><code>## # A tibble: 73 × 5
-##    case_id song_title                   confirmed_week chart_date chart_position
-##    &lt;chr&gt;   &lt;chr&gt;                        &lt;date&gt;         &lt;date&gt;              &lt;int&gt;
-##  1 case_01 Lover, You Should’ve Come O… 2026-01-31     2026-01-31             97
-##  2 case_01 Lover, You Should’ve Come O… 2026-01-31     2026-02-07             84
-##  3 case_02 Let Down                     2025-08-30     2025-08-30             91
-##  4 case_02 Let Down                     2025-08-30     2025-09-06             93
-##  5 case_02 Let Down                     2025-08-30     2025-09-13             94
-##  6 case_02 Let Down                     2025-08-30     2025-09-20             95
-##  7 case_02 Let Down                     2025-08-30     2025-09-27            100
-##  8 case_03 Purple Rain                  2026-01-24     2026-01-17             27
-##  9 case_03 Purple Rain                  2026-01-24     2026-01-24             30
-## 10 case_03 Purple Rain                  2026-01-24     2026-01-31             38
-## # ℹ 63 more rows</code></pre>
-</div>
-<div id="summarize-and-save-the-working-merge" class="section level2">
-<h2>Summarize and save the working merge</h2>
-<p>Peak rank is the lowest numerical rank in the matched run. Weeks
-charted counts distinct chart dates. Age is measured from the original
-release date to the start of the run and rounded to one decimal. Age
-remains missing when only the release year is available. Check the
-10-year cutoff separately using the verified release information and the
-run start.</p>
-<pre class="r"><code>run_summary &lt;- resurgence_weeks |&gt;
-  group_by(case_id) |&gt;
+selected_runs &lt;- chart_weeks |&gt;
+  semi_join(candidate_weeks, by = week_keys) |&gt;
+  select(all_of(run_keys)) |&gt;
+  distinct()
+
+run_summary &lt;- chart_weeks |&gt;
+  semi_join(selected_runs, by = run_keys) |&gt;
+  group_by(title_key, artist_key, run_id) |&gt;
   summarise(
     resurgence_start = min(chart_date),
     resurgence_end = max(chart_date),
-    peak_rank = if (all(is.na(chart_position))) {
-      NA_integer_
-    } else {
-      min(chart_position, na.rm = TRUE)
-    },
+    peak_rank = min(chart_position),
     weeks_charted = n_distinct(chart_date),
     .groups = &quot;drop&quot;
-  )
+  )</code></pre>
+</div>
+<div id="calculate-age-and-screen-eligibility" class="section level2">
+<h2>Calculate age and screen eligibility</h2>
+<p>The comeback sample covers recordings originally released in 1990 or
+later and at least 10 years old at the start of the run. Exact age is
+reported only for a full release date. For partial dates, use the
+earliest and latest possible release dates to determine whether the
+10-year cutoff is certain. Keep uncertain cases pending.</p>
+<pre class="r"><code>parse_full_date &lt;- function(x) {
+  valid_shape &lt;- !is.na(x) &amp; grepl(&quot;^\\d{4}-\\d{2}-\\d{2}$&quot;, x)
+  parsed &lt;- as.Date(if_else(valid_shape, x, NA_character_), &quot;%Y-%m-%d&quot;)
+  if_else(!is.na(parsed) &amp; format(parsed, &quot;%Y-%m-%d&quot;) == x,
+          parsed, as.Date(NA))
+}
 
-case_summary &lt;- cases |&gt;
-  select(-title_key, -artist_key) |&gt;
-  left_join(run_summary, by = &quot;case_id&quot;, relationship = &quot;one-to-one&quot;) |&gt;
+# Compare calendar anniversaries. Treat Feb. 29 as Feb. 28
+# when the tenth anniversary falls in a non-leap year.
+at_least_ten_years &lt;- function(start, release) {
+  anniversary_year &lt;- as.integer(format(release, &quot;%Y&quot;)) + 10L
+  month_day &lt;- format(release, &quot;%m-%d&quot;)
+  leap_year &lt;- anniversary_year %% 4L == 0L &amp;
+    (anniversary_year %% 100L != 0L | anniversary_year %% 400L == 0L)
+  month_day &lt;- if_else(month_day == &quot;02-29&quot; &amp; !leap_year, &quot;02-28&quot;, month_day)
+  anniversary &lt;- parse_full_date(
+    if_else(is.na(release), NA_character_, paste(anniversary_year, month_day, sep = &quot;-&quot;))
+  )
+  start &gt;= anniversary
+}
+
+case_summary &lt;- run_summary |&gt;
+  left_join(candidate_pairs, by = chart_keys, relationship = &quot;many-to-one&quot;) |&gt;
+  left_join(release_dates, by = chart_keys, relationship = &quot;many-to-one&quot;) |&gt;
   mutate(
+    exact_release_date = parse_full_date(release_date),
+    year_only = grepl(&quot;^\\d{4}$&quot;, release_date),
+    month_first = parse_full_date(
+      if_else(grepl(&quot;^\\d{4}-\\d{2}$&quot;, release_date),
+              paste0(release_date, &quot;-01&quot;), NA_character_)
+    ),
+    month_last = parse_full_date(
+      if_else(!is.na(month_first),
+              paste0(format(month_first + 32L, &quot;%Y-%m&quot;), &quot;-01&quot;),
+              NA_character_)
+    ) - 1L,
+    earliest_release = coalesce(
+      exact_release_date,
+      month_first,
+      parse_full_date(if_else(year_only, paste0(release_date, &quot;-01-01&quot;), NA_character_))
+    ),
+    latest_release = coalesce(
+      exact_release_date,
+      month_last,
+      parse_full_date(if_else(year_only, paste0(release_date, &quot;-12-31&quot;), NA_character_))
+    ),
+    original_release_year = as.integer(format(earliest_release, &quot;%Y&quot;)),
     age_at_resurgence_years = round(
-      as.numeric(resurgence_start - original_release_date) / 365.25,
-      1
+      as.numeric(resurgence_start - exact_release_date) / 365.25, 1
+    ),
+    eligibility_status = case_when(
+      is.na(release_date) ~ &quot;Pending — release date missing&quot;,
+      is.na(earliest_release) ~ &quot;Pending — invalid release date&quot;,
+      original_release_year &lt; 1990L ~ &quot;Excluded — released before 1990&quot;,
+      at_least_ten_years(resurgence_start, latest_release) ~ &quot;Eligible by release date&quot;,
+      !at_least_ten_years(resurgence_start, earliest_release) ~ &quot;Excluded — under 10 years&quot;,
+      TRUE ~ &quot;Pending — release date too imprecise&quot;
     )
+  ) |&gt;
+  select(
+    song_title, artist_name, release_date, original_release_year,
+    resurgence_start, resurgence_end, peak_rank, weeks_charted,
+    age_at_resurgence_years, eligibility_status
+  ) |&gt;
+  arrange(resurgence_start, song_title, artist_name)
+
+case_summary &lt;- case_summary |&gt;
+  left_join(
+    review |&gt; select(-release_date),
+    by = c(&quot;song_title&quot;, &quot;artist_name&quot;),
+    relationship = &quot;many-to-one&quot;
   )
 
-stopifnot(
-  nrow(case_summary) == nrow(cases),
-  !anyNA(case_summary$resurgence_start)
-)
+stopifnot(!anyNA(case_summary$review_status))
+stopifnot(nrow(case_summary) == nrow(selected_runs))
 
 case_summary |&gt;
-  select(
-    case_id, resurgence_start, resurgence_end,
-    peak_rank, weeks_charted, age_at_resurgence_years
-  ) |&gt;
-  print(width = Inf)</code></pre>
-<pre><code>## # A tibble: 15 × 6
-##    case_id resurgence_start resurgence_end peak_rank weeks_charted
-##    &lt;chr&gt;   &lt;date&gt;           &lt;date&gt;             &lt;int&gt;         &lt;int&gt;
-##  1 case_01 2026-01-31       2026-02-07            84             2
-##  2 case_02 2025-08-30       2025-09-27            91             5
-##  3 case_03 2026-01-17       2026-02-07            27             4
-##  4 case_04 2020-10-17       2020-11-07            12             4
-##  5 case_05 2026-01-17       2026-06-20            35            23
-##  6 case_06 2022-06-11       2022-10-22             3            20
-##  7 case_07 2024-08-17       2024-08-17            45             1
-##  8 case_08 2023-02-25       2023-02-25            44             1
-##  9 case_09 2022-03-26       2022-03-26            46             1
-## 10 case_10 2018-11-17       2018-12-01            33             3
-## 11 case_11 2025-08-02       2025-08-09            48             2
-## 12 case_12 2021-04-24       2021-04-24            16             1
-## 13 case_13 2017-08-12       2017-08-12            34             1
-## 14 case_14 2016-05-07       2016-05-14            27             2
-## 15 case_15 2012-02-25       2012-03-10             3             3
-##    age_at_resurgence_years
-##                      &lt;dbl&gt;
-##  1                    31.4
-##  2                    28.3
-##  3                    41.6
-##  4                    43.6
-##  5                    10.6
-##  6                    36.8
-##  7                    24.6
-##  8                    10.4
-##  9                    30.5
-## 10                    43  
-## 11                    33.7
-## 12                    23  
-## 13                    13.9
-## 14                    33.6
-## 15                    19.3</code></pre>
-<pre class="r"><code>write_csv(case_summary, &quot;../data/processed/resurgence_pilot.csv&quot;)</code></pre>
+  count(eligibility_status, name = &quot;candidate_runs&quot;)</code></pre>
+<pre><code>## # A tibble: 3 × 2
+##   eligibility_status                   candidate_runs
+##   &lt;chr&gt;                                         &lt;int&gt;
+## 1 Eligible by release date                         59
+## 2 Excluded — released before 1990                  12
+## 3 Pending — release date too imprecise              2</code></pre>
+<pre class="r"><code>case_summary |&gt;
+  filter(startsWith(eligibility_status, &quot;Pending&quot;)) |&gt;
+  print(n = Inf, width = Inf)</code></pre>
+<pre><code>## # A tibble: 2 × 18
+##   song_title                                  artist_name    release_date
+##   &lt;chr&gt;                                       &lt;chr&gt;          &lt;chr&gt;       
+## 1 It&#39;s Beginning To Look A Lot Like Christmas Michael Buble  2011        
+## 2 Underneath The Tree                         Kelly Clarkson 2013        
+##   original_release_year resurgence_start resurgence_end peak_rank weeks_charted
+##                   &lt;int&gt; &lt;date&gt;           &lt;date&gt;             &lt;int&gt;         &lt;int&gt;
+## 1                  2011 2021-12-11       2022-01-08            20             5
+## 2                  2013 2023-12-02       2024-01-06            11             6
+##   age_at_resurgence_years eligibility_status                  
+##                     &lt;dbl&gt; &lt;chr&gt;                               
+## 1                      NA Pending — release date too imprecise
+## 2                      NA Pending — release date too imprecise
+##   review_status                                 reviewed_recording_id
+##   &lt;chr&gt;                                         &lt;chr&gt;                
+## 1 Provisional - release-group year corroborated &lt;NA&gt;                 
+## 2 Provisional - API year corroborated           &lt;NA&gt;                 
+##   review_note                                                                   
+##   &lt;chr&gt;                                                                         
+## 1 Original album or single release-group year supports the proposed year; track…
+## 2 Exact-title API candidate(s) corroborate year; inspect featured credits and v…
+##   release_group_id                     evidence_release_group
+##   &lt;chr&gt;                                &lt;chr&gt;                 
+## 1 dd8ce39e-9a37-4905-a7d0-41ad6b05f9a7 Christmas             
+## 2 &lt;NA&gt;                                 &lt;NA&gt;                  
+##   evidence_group_date candidate_recording_count
+##   &lt;chr&gt;               &lt;chr&gt;                    
+## 1 2011-10-21          0                        
+## 2 &lt;NA&gt;                1                        
+##   candidate_recording_ids             
+##   &lt;chr&gt;                               
+## 1 &lt;NA&gt;                                
+## 2 1e62185e-2731-4da4-930a-a5817962ff19</code></pre>
+</div>
+<div id="save-the-working-merge" class="section level2">
+<h2>Save the working merge</h2>
+<p>The output includes eligible, excluded, and pending runs so the team
+can review screening decisions. Check run boundaries against chart
+coverage and apply any additional sample rules before the final
+export.</p>
+<pre class="r"><code>write_csv(
+  case_summary,
+  &quot;../data/processed/billboard_resurgence_runs.csv&quot;,
+  na = &quot;&quot;
+)</code></pre>
 </div>
 
 

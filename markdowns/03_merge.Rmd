@@ -7,20 +7,56 @@ output:
 ---
 
 ```{r setup, include=FALSE}
+library(dplyr)
+library(readr)
+
 knitr::opts_chunk$set(echo = TRUE, message = FALSE)
 ```
 
-## Read the inputs
+## Read the Billboard data
 
-The cases CSV contains one row per selected resurgence. Each case has a
-unique ID and a confirmed Billboard chart week within the run described
-by the article. Enter dates as `YYYY-MM-DD`. If the source provides only
-the original release year, leave the release date blank. Leave the trigger
-blank when the article gives none.
+The candidate file supplies chart weeks to investigate and the reviewed `release_date` for each recording. The full Hot 100 history supplies the surrounding weeks needed to reconstruct each run. Read release dates as text to preserve full dates, year-month dates, and year-only dates.
 
 ```{r read-inputs}
-library(dplyr)
-library(readr)
+billboard <- read_csv(
+  "../data/processed/billboard_combined.csv",
+  col_types = cols_only(
+    chart_date = col_date(),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+candidates <- read_csv(
+  "../data/processed/billboard_older_song_candidates.csv",
+  col_types = cols_only(
+    chart_date = col_character(),
+    song_title = col_character(),
+    artist_name = col_character(),
+    release_date = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+stop_for_problems(candidates)
+
+candidates <- candidates |>
+  mutate(chart_date = coalesce(
+    as.Date(chart_date, format = "%Y-%m-%d"),
+    as.Date(chart_date, format = "%m/%d/%y")
+  ))
+
+review <- read_csv(
+  "../data/processed/billboard_candidate_release_dates.csv",
+  col_types = cols(.default = col_character())
+)
+stop_for_problems(review)
+stopifnot(!anyDuplicated(review[c("song_title", "artist_name")]))
+
+if (!"release_date" %in% names(candidates)) {
+  stop("Add the release_date column to the Billboard candidate CSV.")
+}
 
 song_key <- function(x) {
   x <- trimws(x)
@@ -29,88 +65,75 @@ song_key <- function(x) {
   tolower(trimws(x))
 }
 
-billboard <- read_csv(
-  "../data/processed/billboard_combined.csv",
-  col_types = cols(
-    chart_date = col_date(),
-    chart_position = col_integer(),
-    song_title = col_character(),
-    artist_name = col_character()
+chart_keys <- c("title_key", "artist_key")
+
+candidates <- candidates |>
+  mutate(
+    title_key = song_key(song_title),
+    artist_key = song_key(artist_name),
+    release_date = na_if(trimws(release_date), "")
   )
-)
-
-cases_path <- "../data/processed/verified_resurgence_cases.csv"
-
-cases <- read_csv(
-  cases_path,
-  col_types = cols(
-    .default = col_character(),
-    confirmed_week = col_date(),
-    original_release_date = col_date(),
-    original_release_year = col_integer()
-  )
-)
-
-stop_for_problems(billboard)
-stop_for_problems(cases)
-
-if (nrow(cases) != 15L) {
-  stop(
-    "Expected 15 cases, but read ", nrow(cases), " from ",
-    normalizePath(cases_path),
-    call. = FALSE
-  )
-}
 
 stopifnot(
-  !anyNA(cases$case_id),
-  all(nzchar(trimws(cases$case_id))),
-  anyDuplicated(cases$case_id) == 0L,
-  !anyNA(cases$confirmed_week)
+  nrow(candidates) > 0L,
+  !anyNA(candidates$chart_date),
+  all(!is.na(candidates$title_key) & nzchar(candidates$title_key)),
+  all(!is.na(candidates$artist_key) & nzchar(candidates$artist_key))
 )
+```
 
-cases <- cases |>
+## Check reviewed release dates
+
+A reviewed release date applies to every chart week for the same song–artist pair. Stop if a pair has conflicting dates.
+
+```{r release-dates}
+candidate_pairs <- candidates |>
+  distinct(title_key, artist_key, .keep_all = TRUE) |>
+  select(all_of(chart_keys), song_title, artist_name)
+
+release_dates <- candidates |>
+  filter(!is.na(release_date)) |>
+  select(all_of(chart_keys), release_date) |>
+  distinct()
+
+conflicting_dates <- release_dates |>
+  count(title_key, artist_key) |>
+  filter(n > 1L)
+
+if (nrow(conflicting_dates) > 0L) {
+  print(conflicting_dates)
+  stop("Resolve conflicting release dates for the listed song–artist pairs.")
+}
+```
+
+## Reconstruct consecutive chart runs
+
+A run continues while the song charts every seven days. A candidate week selects the full run it belongs to. Several candidate weeks can point to the same run, which is counted once.
+
+```{r match-runs}
+chart_weeks <- billboard |>
   mutate(
     title_key = song_key(song_title),
     artist_key = song_key(artist_name)
-  )
-```
+  ) |>
+  semi_join(candidate_pairs, by = chart_keys, na_matches = "never")
 
-## Match cases to Billboard
+invalid_weeks <- chart_weeks |>
+  filter(is.na(chart_date) | is.na(chart_position) |
+           !between(chart_position, 1L, 100L))
 
-Join on normalized song title and artist. Start a new run when the gap
-between chart appearances differs from seven days. Keep the run containing
-each case’s confirmed chart week.
-
-```{r join-billboard}
-billboard_keys <- billboard |>
-  filter(!is.na(chart_date)) |>
-  transmute(
-    title_key = song_key(song_title),
-    artist_key = song_key(artist_name),
-    chart_date,
-    chart_position
-  )
-
-case_weeks <- cases |>
-  inner_join(
-    billboard_keys,
-    by = c("title_key", "artist_key"),
-    na_matches = "never",
-    relationship = "many-to-many"
-  )
-
-duplicate_weeks <- case_weeks |>
-  count(case_id, chart_date) |>
+duplicate_weeks <- chart_weeks |>
+  count(title_key, artist_key, chart_date) |>
   filter(n > 1L)
 
-if (nrow(duplicate_weeks) > 0L) {
+if (nrow(invalid_weeks) > 0L || nrow(duplicate_weeks) > 0L) {
+  print(invalid_weeks)
   print(duplicate_weeks)
-  stop("Resolve duplicate Billboard weeks for the listed cases.")
+  stop("Resolve invalid or duplicate Billboard weeks before building runs.")
 }
 
-case_weeks <- case_weeks |>
-  group_by(case_id) |>
+chart_weeks <- chart_weeks |>
+  group_by(title_key, artist_key) |>
   arrange(chart_date, .by_group = TRUE) |>
   mutate(
     starts_new_run = is.na(lag(chart_date)) |
@@ -119,83 +142,135 @@ case_weeks <- case_weeks |>
   ) |>
   ungroup()
 
-anchor_runs <- case_weeks |>
-  filter(chart_date == confirmed_week) |>
-  select(case_id, run_id)
+week_keys <- c(chart_keys, "chart_date")
+run_keys <- c(chart_keys, "run_id")
 
-unmatched_cases <- cases |>
-  anti_join(anchor_runs, by = "case_id") |>
-  select(case_id, song_title, artist_name, confirmed_week)
+candidate_weeks <- candidates |>
+  select(all_of(week_keys)) |>
+  distinct()
 
-if (nrow(unmatched_cases) > 0L) {
-  print(unmatched_cases)
-  stop("Verify the song, artist, and confirmed chart week for the listed cases.")
+unmatched_weeks <- candidate_weeks |>
+  anti_join(chart_weeks, by = week_keys)
+
+if (nrow(unmatched_weeks) > 0L) {
+  print(unmatched_weeks, n = Inf)
+  stop("Check the candidate weeks that are missing from the full chart data.")
 }
 
-resurgence_weeks <- case_weeks |>
-  semi_join(anchor_runs, by = c("case_id", "run_id"))
-```
+selected_runs <- chart_weeks |>
+  semi_join(candidate_weeks, by = week_keys) |>
+  select(all_of(run_keys)) |>
+  distinct()
 
-## Check the matched chart weeks
-
-Compare the matched weeks with the article’s reported period and Westin’s
-tracker. Check any uncertain boundaries against the available chart data.
-
-```{r check-join}
-tibble(
-  cases_before_join = nrow(cases),
-  chart_rows_after_join = nrow(case_weeks),
-  chart_rows_in_resurgence = nrow(resurgence_weeks)
-)
-
-resurgence_weeks |>
-  select(case_id, song_title, confirmed_week, chart_date, chart_position)
-```
-
-## Summarize and save the working merge
-
-Peak rank is the lowest numerical rank in the matched run. Weeks charted
-counts distinct chart dates. Age is measured from the original release date
-to the start of the run and rounded to one decimal. Age remains missing
-when only the release year is available. Check the 10-year cutoff
-separately using the verified release information and the run start.
-
-```{r save-working-merge}
-run_summary <- resurgence_weeks |>
-  group_by(case_id) |>
+run_summary <- chart_weeks |>
+  semi_join(selected_runs, by = run_keys) |>
+  group_by(title_key, artist_key, run_id) |>
   summarise(
     resurgence_start = min(chart_date),
     resurgence_end = max(chart_date),
-    peak_rank = if (all(is.na(chart_position))) {
-      NA_integer_
-    } else {
-      min(chart_position, na.rm = TRUE)
-    },
+    peak_rank = min(chart_position),
     weeks_charted = n_distinct(chart_date),
     .groups = "drop"
   )
+```
 
-case_summary <- cases |>
-  select(-title_key, -artist_key) |>
-  left_join(run_summary, by = "case_id", relationship = "one-to-one") |>
+## Calculate age and screen eligibility
+
+The comeback sample covers recordings originally released in 1990 or later and at least 10 years old at the start of the run. Exact age is reported only for a full release date. For partial dates, use the earliest and latest possible release dates to determine whether the 10-year cutoff is certain. Keep uncertain cases pending.
+
+```{r screen-runs}
+parse_full_date <- function(x) {
+  valid_shape <- !is.na(x) & grepl("^\\d{4}-\\d{2}-\\d{2}$", x)
+  parsed <- as.Date(if_else(valid_shape, x, NA_character_), "%Y-%m-%d")
+  if_else(!is.na(parsed) & format(parsed, "%Y-%m-%d") == x,
+          parsed, as.Date(NA))
+}
+
+# Compare calendar anniversaries. Treat Feb. 29 as Feb. 28
+# when the tenth anniversary falls in a non-leap year.
+at_least_ten_years <- function(start, release) {
+  anniversary_year <- as.integer(format(release, "%Y")) + 10L
+  month_day <- format(release, "%m-%d")
+  leap_year <- anniversary_year %% 4L == 0L &
+    (anniversary_year %% 100L != 0L | anniversary_year %% 400L == 0L)
+  month_day <- if_else(month_day == "02-29" & !leap_year, "02-28", month_day)
+  anniversary <- parse_full_date(
+    if_else(is.na(release), NA_character_, paste(anniversary_year, month_day, sep = "-"))
+  )
+  start >= anniversary
+}
+
+case_summary <- run_summary |>
+  left_join(candidate_pairs, by = chart_keys, relationship = "many-to-one") |>
+  left_join(release_dates, by = chart_keys, relationship = "many-to-one") |>
   mutate(
+    exact_release_date = parse_full_date(release_date),
+    year_only = grepl("^\\d{4}$", release_date),
+    month_first = parse_full_date(
+      if_else(grepl("^\\d{4}-\\d{2}$", release_date),
+              paste0(release_date, "-01"), NA_character_)
+    ),
+    month_last = parse_full_date(
+      if_else(!is.na(month_first),
+              paste0(format(month_first + 32L, "%Y-%m"), "-01"),
+              NA_character_)
+    ) - 1L,
+    earliest_release = coalesce(
+      exact_release_date,
+      month_first,
+      parse_full_date(if_else(year_only, paste0(release_date, "-01-01"), NA_character_))
+    ),
+    latest_release = coalesce(
+      exact_release_date,
+      month_last,
+      parse_full_date(if_else(year_only, paste0(release_date, "-12-31"), NA_character_))
+    ),
+    original_release_year = as.integer(format(earliest_release, "%Y")),
     age_at_resurgence_years = round(
-      as.numeric(resurgence_start - original_release_date) / 365.25,
-      1
+      as.numeric(resurgence_start - exact_release_date) / 365.25, 1
+    ),
+    eligibility_status = case_when(
+      is.na(release_date) ~ "Pending — release date missing",
+      is.na(earliest_release) ~ "Pending — invalid release date",
+      original_release_year < 1990L ~ "Excluded — released before 1990",
+      at_least_ten_years(resurgence_start, latest_release) ~ "Eligible by release date",
+      !at_least_ten_years(resurgence_start, earliest_release) ~ "Excluded — under 10 years",
+      TRUE ~ "Pending — release date too imprecise"
     )
+  ) |>
+  select(
+    song_title, artist_name, release_date, original_release_year,
+    resurgence_start, resurgence_end, peak_rank, weeks_charted,
+    age_at_resurgence_years, eligibility_status
+  ) |>
+  arrange(resurgence_start, song_title, artist_name)
+
+case_summary <- case_summary |>
+  left_join(
+    review |> select(-release_date),
+    by = c("song_title", "artist_name"),
+    relationship = "many-to-one"
   )
 
-stopifnot(
-  nrow(case_summary) == nrow(cases),
-  !anyNA(case_summary$resurgence_start)
-)
+stopifnot(!anyNA(case_summary$review_status))
+stopifnot(nrow(case_summary) == nrow(selected_runs))
 
 case_summary |>
-  select(
-    case_id, resurgence_start, resurgence_end,
-    peak_rank, weeks_charted, age_at_resurgence_years
-  ) |>
-  print(width = Inf)
+  count(eligibility_status, name = "candidate_runs")
 
-write_csv(case_summary, "../data/processed/resurgence_pilot.csv")
+case_summary |>
+  filter(startsWith(eligibility_status, "Pending")) |>
+  print(n = Inf, width = Inf)
+```
+
+## Save the working merge
+
+The output includes eligible, excluded, and pending runs so the team can review screening decisions. Check run boundaries against chart coverage and apply any additional sample rules before the final export.
+
+```{r save-working-merge}
+write_csv(
+  case_summary,
+  "../data/processed/billboard_resurgence_runs.csv",
+  na = ""
+)
 ```
