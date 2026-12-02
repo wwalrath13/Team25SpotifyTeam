@@ -1,295 +1,81 @@
-# Generational Music Cycles: Are Older Songs Making a Comeback?
+# Are Older Songs More Popular Today?
 
-**ISA 401 Final Project | Fall 2026 | Team 25 | Section A**
+**ISA 401 Final Project · Fall 2026 · Team 25 · Section A**
 
-## Project Overview
+## Project overview
 
-Our team is investigating whether older songs experience renewed popularity in patterns consistent with generational music-cycle theories. Using historical Billboard Hot 100 chart data, MusicBrainz release information, and structured extraction from articles, we aim to identify songs that have experienced a resurgence and examine when and why they returned to popularity.
+We examine when older songs reappear on the Billboard Hot 100, how long they stay, how high they rank, and how U.S. search interest changes around their return.
 
-Our primary theoretical framework is Matt Bailey's Generational Music Theory. We will examine whether the timing of older songs' renewed chart success aligns with generational music-cycle patterns. We will also consider cultural influences, such as TikTok, television, movies, and other events that may contribute to a song's resurgence.
+An eligible **resurgence** is a stretch of consecutive weekly chart appearances that begins at least **10 years after the recording’s original release**. Our sample covers recordings originally released in **1990 or later**. A song–artist pair can contribute multiple resurgences. **Peak rank** is the best chart position reached during a resurgence, with No. 1 as the highest position.
 
-Our analysis focuses on Billboard Hot 100 chart history from 1990 onward. We plan to examine 15 songs as detailed case studies. Our instructor indicated that this sample size should be sufficient and that our proposed research question is acceptable.
+We initially explored Matt Bailey’s Generational Music Theory. Because the available sources rarely identified which generations drove a resurgence, we focused on chart returns, chart performance, and search interest.
 
-The final results will be presented through an interactive Tableau or Power BI dashboard.
+## Data sources and validation
 
-## Submission
+| Source | How we used it |
+| --- | --- |
+| [Billboard Hot 100](https://www.billboard.com/charts/hot-100/) | Scraped weekly chart positions, identified candidates, and reconstructed stretches of consecutive chart appearances. The chart history contains 192,300 observations across 1,923 weeks, from January 6, 1990, through November 7, 2026. |
+| [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) | Retrieved recording IDs and release metadata. We reviewed release dates to account for alternate versions, remixes, and reissues. |
+| [Google Trends](https://trends.google.com/) | Collected monthly U.S. relative search interest. Month 0 is the calendar month in which a resurgence begins. |
+| Published reporting | Provided context for selected resurgences where supporting articles were available. |
 
-| Item | Link |
-|---|---|
-| Dashboard (Tableau Public or Power BI) | [To be added] |
-| Recorded technical presentation (YouTube, unlisted) | [To be added] |
-| This repository | [Team25SpotifyTeam](https://github.com/wwalrath13/Team25SpotifyTeam) |
+We reconstructed **73 candidate resurgences** from 274 weekly chart observations across 42 song–artist pairs. All 73 passed structural validation. The release-date screen retained **59 eligible resurgences across 36 song–artist pairs**. Recording-version verification remains provisional for 29 of those pairs.
 
-## Team
+The expanded Google Trends export contains **12,100 monthly observations across 44 song–artist pairs**, with 275 months per pair from January 2004 through November 2026. The latest knit of Step 05 reported zero validation issues, including zero duplicate song–month records.
 
-| Member | What I built / Responsibility | Portfolio project entry |
-|---|---|---|
-| **Westin Walrath** | Billboard Hot 100 web scraping and historical chart data acquisition | [To be added] |
-| **Elizabeth Culbertson** | LLM-based structured extraction of articles discussing older songs and their resurgence | [To be added] |
-| **Zina Dupal** | MusicBrainz API acquisition, recording data cleaning, and release-year investigation | [To be added] |
+The 36 eligible Billboard pairs account for **9,900 monthly observations** within the expanded export. The enriched dataset has one row per resurgence, with start-month search interest available for **58 of 59 resurgences**. The remaining resurgence began before Google Trends coverage.
 
-All team members will contribute to data integration, validation, dashboard development, and the final presentations.
+## Findings
 
-Each member will also add the project to their individual portfolio and update the Skills section of their portfolio and `business_intelligence` repository.
+Our selected sample contains more eligible resurgences from 2020 through November 7, 2026, than during 2010–2019. The comparison between **2026 alone** and the full 2010s depends on which holiday titles are included.
 
-## The Question
+| Resurgence start period | All eligible resurgences | Resurgences after four holiday-title exclusions | Distinct song–artist pairs after exclusions |
+| --- | ---: | ---: | ---: |
+| Before 2010 | 1 | 1 | 1 |
+| 2010–2019 | 15 | 7 | 7 |
+| 2020–November 7, 2026 | 43 | 27 | 24 |
+| 2026 through November 7 (included above) | 10 | 10 | 10 |
 
-**To what extent do Billboard Hot 100 resurgences of older songs align with Matt Bailey's Generational Music Theory?**
+Excluding “All I Want for Christmas Is You,” “Mistletoe,” “It’s Beginning to Look a Lot Like Christmas,” and “Santa Tell Me” from the eligible dataset reproduces the draft Power BI totals of **7 resurgences in 2010–2019** and **27 from 2020 through the cutoff**, along with the rounded performance averages. This comparison includes “Underneath the Tree.”
 
-Our team aims to investigate whether songs originally released decades earlier experience renewed popularity on the Billboard Hot 100 and whether these resurgences exhibit patterns consistent with generational music cycles.
-
-We will examine three related questions:
-
-1. **Resurgence timing:** How old are songs when they return to the Billboard Hot 100?
-2. **Resurgence performance:** How well do the selected older songs perform during their resurgence?
-3. **Resurgence explanations:** What documented cultural or media events are associated with renewed popularity?
-
-This question is interesting because digital streaming, social media, television, and movies have created additional opportunities for listeners to discover music from earlier decades.
-
-By combining historical chart rankings with original release information and article-based evidence, we hope to better understand the relationship between song age, renewed popularity, and generational music trends.
-
-### Theoretical Framework
-
-Our primary framework is **Matt Bailey's Generational Music Theory**, which explores recurring patterns in music preferences and cultural change across generations.
-
-We will use Billboard chart histories to examine whether the observed timing of older songs' resurgences is consistent with the framework.
-
-Guy Zapoleon’s Music Cycle Theory serves as a secondary framework, while Strauss–Howe Generational Theory provides background only.
-
-- **Guy Zapoleon's Music Cycle Theory:** Examines recurring phases in contemporary popular music.
-- **Strauss–Howe Generational Theory:** Proposes broader recurring generational patterns in society and culture.
-
-These frameworks provide context for interpreting our findings. Our analysis is exploratory and will not attempt to establish that any theory is definitively true or false.
-
-### Operational Definitions
-
-The following definitions are proposed and have not yet been finalized by the team.
-
-| Term | Proposed definition |
-|---|---|
-| Older song | A song originally released at least 20 years before the chart appearance being analyzed |
-| Song age | Chart appearance year minus original release year |
-| Billboard resurgence | An older song re-entering the Hot 100 after at least 52 consecutive weeks absent, followed by at least two appearances within six weeks |
-| Resurgence year | Year of the qualifying Billboard re-entry |
-| Resurgence strength | Number of weeks charted after re-entry and best chart position during that period |
-| Resurgence explanation | A documented cultural, media, or other event associated with renewed popularity |
-
-These thresholds are research-defined rather than official Billboard classifications. We will distinguish confirmed Billboard resurgences from cultural resurgences that do not meet the chart-based criteria.
-
-## Data Sources
-
-Our project uses three real-world sources and three acquisition methods: web scraping, API access, and LLM-based structured extraction.
-
-| Source | Link | Method | One row represents | Code |
-|---|---|---|---|---|
-| Billboard Hot 100 | [Billboard Charts](https://www.billboard.com/charts/hot-100/) | Web scraping | One song's position on a weekly Hot 100 chart | `markdowns/01_acquire.Rmd` |
-| MusicBrainz | [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) | API | One MusicBrainz recording returned for a song and artist search | `markdowns/01_acquire.Rmd` |
-| Music-related articles | [Article URLs to be documented] | LLM-based structured extraction | One structured article observation about a song's resurgence | [To be added] |
-
-### Billboard Hot 100 — Westin
-
-Billboard provides historical chart information, including song titles, artists, chart dates, and rankings.
-
-We plan to use weekly Hot 100 data beginning in 1990 to identify older songs appearing on the charts and investigate potential resurgences.
-
-The chart data will serve as the primary source for measuring popularity and chart performance.
-
-### MusicBrainz — Zina
-
-MusicBrainz provides recording and release information through its public API.
-
-Our initial acquisition tested five songs:
-
-1. "Billie Jean" — Michael Jackson
-2. "Dreams" — Fleetwood Mac
-3. "Running Up That Hill" — Kate Bush
-4. "Bohemian Rhapsody" — Queen
-5. "Everybody Wants to Rule the World" — Tears for Fears
-
-The initial five-song acquisition returned **125 candidate recording entries**, with 25 results per search.
-
-We identified 21 missing release years and no duplicate recording IDs in the collected sample.
-
-The cleaning process standardizes text fields, converts release years to integers, and checks for duplicate recording identifiers.
-
-Because MusicBrainz may return alternate recordings, remasters, or later releases, recording dates cannot automatically be interpreted as original song release dates. Original release years will require additional verification.
-
-### Article-Based Structured Extraction — Elizabeth
-
-Articles discussing older songs and renewed popularity will be used to identify documented factors associated with resurgence.
-
-Potential factors include:
-
-- TikTok and other social media platforms
-- Television and film appearances
-- Viral trends
-- Artist-related events
-- Other cultural influences
-
-The structured extraction process is planned to capture song titles, artists, publication dates, reported resurgence events, and supporting evidence.
-
-These observations will provide context for interpreting Billboard chart patterns.
-
-## Pipeline
-
-All core acquisition, cleaning, transformation, merging, and validation work will be performed in R.
-
-| Step | File | What it does |
-|---|---|---|
-| 1. Acquire | `markdowns/01_acquire.Rmd` | Collect data from the MusicBrainz API and document acquisition; other source scripts will be incorporated |
-| 2. Clean and transform | `markdowns/02_clean.Rmd` | Standardize data types, clean text fields, identify missing values, and remove duplicate records |
-| 3. Merge | `markdowns/03_merge.Rmd` | Match songs across Billboard, MusicBrainz, and article-derived data |
-| 4. Validate and summarize | `markdowns/04_validate.Rmd` | Check data quality, identify failed joins, and produce exploratory summaries |
-
-Raw data are stored in `data/raw/`.
-
-Cleaned and merged data are stored in `data/processed/`.
-
-### Current Progress
-
-- MusicBrainz API connection and initial recording searches completed.
-- Five-song MusicBrainz test dataset acquired.
-- MusicBrainz cleaning and initial data-quality checks completed.
-- Westin successfully ran the historical Billboard acquisition Rmd locally; committing and pushing it to GitHub remain pending.
-- Article-based structured extraction in progress.
-- Full dataset merging, validation, and dashboard development pending.
-
-## How to Reproduce
-
-1. Clone the team repository:
-
-   `https://github.com/wwalrath13/Team25SpotifyTeam`
-
-2. Open the project in RStudio.
-
-3. Install the R packages required by the acquisition and cleaning scripts. The current MusicBrainz workflow uses `httr`, `jsonlite`, `dplyr`, and `readr`.
-
-4. Configure any credentials required by other data sources using a local `.Renviron` file. Do not commit API keys or credentials to GitHub. The current MusicBrainz API workflow does not require an API key.
-
-5. Run the acquisition scripts to obtain raw source data.
-
-6. Run the cleaning scripts to create standardized datasets.
-
-7. Run the merge and validation scripts after all three source datasets are available.
-
-8. Load the final processed dataset into Tableau or Power BI to reproduce the dashboard.
-
-The complete reproduction procedure, including any additional packages, source-specific scripts, and execution order, will be finalized when the full pipeline is integrated.
-
-## The Final Dataset
-
-**Planned file:** `data/processed/final_music_resurgence.csv`
-
-**Planned unit of observation:** One song and its identified resurgence event, with associated chart performance, release information, and available article-based evidence.
-
-The final dataset structure will be confirmed after the sources are integrated.
-
-### Planned Variables
-
-| Column | Type | Description | Source |
-|---|---|---|---|
-| `song_title` | Character | Standardized song title | Billboard / MusicBrainz |
-| `artist` | Character | Standardized artist name | Billboard / MusicBrainz |
-| `original_release_year` | Integer | Verified original song release year | MusicBrainz / verification |
-| `resurgence_year` | Integer | Year of qualifying chart return | Billboard |
-| `song_age` | Integer | Age of song at resurgence | Calculated |
-| `peak_chart_position` | Integer | Best chart ranking during resurgence | Billboard |
-| `weeks_on_chart` | Integer | Number of chart appearances during the defined resurgence period | Billboard |
-| `resurgence_platform` | Character | Reported platform or cultural influence | Article extraction |
-| `resurgence_event` | Character | Documented event associated with renewed popularity | Article extraction |
-| `source_url` | Character | Supporting article URL | Article extraction |
-
-These are proposed fields, not yet the confirmed columns of the merged dataset.
-
-## Data Issues and How We Handled Them
-
-### Missing Values
-
-The initial MusicBrainz sample contains 21 records with missing release years.
-
-These values were retained as missing rather than replaced with unverified dates.
-
-### Duplicate Records
-
-The initial MusicBrainz dataset contained no duplicate recording IDs.
-
-The cleaning process nevertheless includes a duplicate-removal step based on the searched song, artist, and recording identifier.
-
-### Multiple Recording Versions
-
-MusicBrainz may return multiple recordings for the same song, including alternate performances, edits, and remasters.
-
-We retain distinct recording identifiers while investigating which release information is appropriate for establishing the original song's age.
-
-### Inconsistent Song and Artist Names
-
-Song and artist names may differ across sources because of punctuation, capitalization, featured artists, and alternate titles.
-
-The team will document matching and standardization decisions during the merge process.
-
-### Incomplete Historical Coverage
-
-The Billboard data begins in 1990, which may exclude earlier chart appearances.
-
-Consequently, the first observed appearance in our dataset does not necessarily represent a song's original Billboard debut.
-
-## Validation Table
-
-The final validation table will be produced in `markdowns/04_validate.Rmd`.
-
-| Rule | Current findings or planned check | Action |
-|---|---|---|
-| Missing MusicBrainz release year | 21 of 125 initial records | Preserve missing values and investigate original releases separately |
-| Duplicate recording IDs | 0 in the initial sample | Check and remove duplicates where appropriate |
-| Invalid release years | To be checked | Flag implausible years |
-| Missing Billboard chart dates or ranks | To be checked | Flag incomplete observations |
-| Invalid Billboard positions | To be checked | Flag positions outside 1–100 |
-| Unmatched song and artist records | To be checked | Review and document failed joins |
-| Unverified resurgence classification | To be checked | Separate confirmed, possible, and nonqualifying cases |
+- **2026 versus the 2010s.** With the four titles excluded, 10 resurgences began in 2026 through November 7 and 7 began in 2010–2019. With all eligible titles included, the counts were 10 and 15, respectively.
+- **Chart performance.** With the same exclusions, resurgences averaged 2.89 chart weeks and a peak rank of approximately No. 32 from 2020 through the cutoff. For 2010–2019, the averages were 1.86 weeks and approximately No. 31.
+- **Search timing.** In the draft Power BI report, average relative search interest peaks around month 0 in both periods.
 
 ## Limitations
 
-Our analysis has several limitations:
+- The counts describe observed returns among selected candidates. Estimating older songs’ share of the entire Hot 100 would require release-date coverage across the full chart.
+- The comparison periods differ in length. The 2026 data ends with the November 7 chart, and recurring holiday titles affect the totals.
+- The chart history begins in 1990, so a recording’s first appearance in the dataset may occur after its original Billboard debut.
+- Google Trends measures relative interest within each query series. These indices cannot establish absolute search volume across songs or identify what caused a resurgence.
 
-1. **Billboard coverage:** Chart observations beginning in 1990 do not provide complete historical chart information for songs released earlier.
-2. **Release-date accuracy:** MusicBrainz recording dates may not reflect original song release dates.
-3. **Popularity measurement:** Billboard Hot 100 performance measures chart success rather than total listening activity or cultural popularity.
-4. **Generational interpretation:** Billboard rankings do not directly identify the ages or generations of listeners.
-5. **Causation:** Articles may identify events associated with renewed popularity, but those associations do not necessarily establish causation.
-6. **Case-study selection:** A limited number of featured songs cannot represent all older music or establish the universal validity of a generational theory.
+## Reproduce the analysis
 
-Our conclusions will therefore focus on observed patterns and the extent to which they are consistent with the theoretical framework.
+Clone the [team repository](https://github.com/wwalrath13/Team25SpotifyTeam), open `project.Rproj` in RStudio, and install the packages loaded by the R Markdown files. Use the saved Billboard chart data, MusicBrainz results, release-date review, and Google Trends export as inputs. Knit the numbered files in [`markdowns/`](markdowns) in order.
 
-## Dashboard
+| Step | R Markdown file | Purpose |
+| --- | --- | --- |
+| 1 | [`01_acquire.Rmd`](markdowns/01_acquire.Rmd) | Documents source acquisition and retrieves MusicBrainz recording metadata. |
+| 2 | [`02_clean.Rmd`](markdowns/02_clean.Rmd) | Standardizes inputs and prepares release-date candidates for review. |
+| 3 | [`03_merge.Rmd`](markdowns/03_merge.Rmd) | Matches candidate weeks to the full chart history, reconstructs stretches of consecutive appearances, and applies the release-date screen. |
+| 4 | [`04_validate.Rmd`](markdowns/04_validate.Rmd) | Checks dates, ranks, durations, and eligibility, then exports eligible resurgences. |
+| 5 | [`05_google_trends.Rmd`](markdowns/05_google_trends.Rmd) | Validates the monthly Trends export, aligns search interest to resurgence start months, and writes the enriched dataset with one row per resurgence. |
 
-The final dashboard will be created in Tableau or Power BI using the cleaned and merged dataset.
+Step 05 reads the committed **44-pair** `google_trends_combined.csv` and writes `billboard_resurgence_dashboard_with_trends.csv`. The monthly input stays intact.
 
-Planned visualizations include:
+### Power BI inputs
 
-- Number of qualifying resurgences by original release decade
-- Distribution of song ages at resurgence
-- Chart performance of selected older songs
-- Timelines of original releases and later chart appearances
-- Reported cultural factors associated with renewed popularity
+- [Eligible Billboard resurgences](data/processed/billboard_resurgence_dashboard.csv)
+- [Billboard resurgences with Google Trends measures](data/processed/billboard_resurgence_dashboard_with_trends.csv)
+- [Monthly Google Trends data](data/processed/google_trends_combined.csv)
 
-The dashboard will include interactive filters where useful and will be designed to communicate the main findings to a nontechnical audience.
+## Team and deliverables
 
-## Presentations
+| Team member | Contributions | Portfolio project entry |
+| --- | --- | --- |
+| **Westin Walrath** | Billboard acquisition, candidate screening, historical comparisons, and Power BI report | Pending |
+| **Zina Dupal** | MusicBrainz acquisition, release-date review, R cleaning and integration, validation, and project documentation | Pending |
+| **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | Pending |
 
-The team will prepare two presentations:
-
-**Recorded technical presentation (8–12 minutes):** Explain the research question, data acquisition, cleaning, merging, validation, and reproducibility of the R pipeline.
-
-**In-class presentation (8–9 minutes):** Present the research question, dashboard, major findings, limitations, and conclusions.
-
-All team members will participate in the in-class presentation.
-
-The final in-class presentation will take place during the university-scheduled final-exam period, December 7–11, 2026; the exact presentation slot remains pending.
-
-## References and Frameworks
-
-- [Matt Bailey — Introducing the Generational Music Theory](https://medium.com/@radiomatt1/introducing-the-generational-music-theory-d48e18e3f678)
-- Guy Zapoleon — Music Cycle Theory (supporting framework; source to be added)
-- Strauss–Howe Generational Theory (background framework; source to be added)
-- [Billboard Hot 100](https://www.billboard.com/charts/hot-100/)
-- [MusicBrainz API Documentation](https://musicbrainz.org/doc/MusicBrainz_API)
+- **Published Power BI report** · Link pending
+- **Unlisted technical walkthrough** · Link pending
