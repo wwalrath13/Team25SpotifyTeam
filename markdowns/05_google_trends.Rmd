@@ -8,8 +8,7 @@ output:
 
 ## Purpose
 
-Combine the original monthly search-interest exports and any new exports. Use the case lookup to match songs to the current Billboard–MusicBrainz dashboard dataset. Independently normalized indices describe within-song
-interest; they do not measure comparable absolute search volume.
+Validate the combined monthly Google Trends export and attach search interest to eligible Billboard comeback runs. Independently normalized indices describe within-song interest. Absolute search volumes cannot be compared across songs using these indices.
 
 ```{r setup, include=FALSE}
 library(dplyr)
@@ -17,38 +16,37 @@ library(readr)
 knitr::opts_chunk$set(echo = TRUE, message = FALSE)
 ```
 
-## Read lookup and working dashboard
+## Read the combined export and working dashboard
+
+Use the committed combined export as the monthly input. It includes the expanded song list. The individual raw files in the repository cover only part of that list.
 
 ```{r read-inputs}
-folder <- "../data/raw/google_trends"
-lookup <- read_csv(file.path(folder, "google_trends_lookup.csv"),
-                   col_types = cols(.default = col_character()))
-runs <- read_csv("../data/processed/billboard_resurgence_dashboard.csv",
-                 col_types = cols(.default = col_character(),
-                   resurgence_start = col_date(), resurgence_end = col_date()))
+trends_input <- read_csv(
+  "../data/processed/google_trends_combined.csv",
+  col_types = cols(.default = col_character())
+)
+runs <- read_csv(
+  "../data/processed/billboard_resurgence_dashboard.csv",
+  col_types = cols(
+    .default = col_character(),
+    resurgence_start = col_date(),
+    resurgence_end = col_date()
+  )
+)
 
-stop_for_problems(lookup)
+stop_for_problems(trends_input)
 stop_for_problems(runs)
 keys <- c("song_title", "artist_name")
-stopifnot(!anyDuplicated(lookup$case_id),
-          !anyDuplicated(lookup$file_name),
-          !anyDuplicated(lookup[keys]))
-
-current_songs <- runs |> distinct(song_title, artist_name)
-active <- current_songs |> left_join(lookup, by = keys, relationship = "one-to-one")
-stopifnot(!anyNA(active$case_id))
-
-active <- active |>
-  mutate(file_available = file.exists(file.path(folder, file_name)))
-
-active |> count(file_available)
-active |> filter(!file_available) |>
-  select(case_id, song_title, artist_name, file_name) |> knitr::kable()
+stopifnot(
+  nrow(trends_input) > 0L,
+  nrow(runs) > 0L,
+  all(c(keys, "month_start", "relative_search_interest") %in% names(trends_input))
+)
 ```
 
-## Standardize monthly exports
+## Standardize monthly observations
 
-Each export contains a month and relative search-interest index. Standardize dates before combining the files. Preserve values such as `<1` in the original-index field rather than assigning an artificial numeric value.
+The combined export uses both ISO and U.S. dates. Preserve a literal `<1` as text and leave its numeric value missing.
 
 ```{r combine}
 parse_month <- function(x) {
@@ -81,39 +79,12 @@ parse_month <- function(x) {
   result
 }
 
-read_one <- function(i) {
-  row <- active[i, ]
-  path <- file.path(folder, row$file_name)
-
-  x <- read_csv(
-    path,
-    col_types = cols(.default = col_character())
-  )
-
-  stop_for_problems(x)
-
-  if (ncol(x) != 2L) {
-    stop("Expected two columns in ", row$file_name)
-  }
-
-  raw <- trimws(x[[2]])
-  index <- suppressWarnings(as.numeric(raw))
-
-  tibble(
-    case_id = row$case_id,
-    song_title = row$song_title,
-    artist_name = row$artist_name,
-    month_start = parse_month(x[[1]]),
-    relative_search_interest = index,
-    original_index = raw
-  )
-}
-
-available <- which(active$file_available)
-
-stopifnot(length(available) > 0L)
-
-trends <- bind_rows(lapply(available, read_one)) |>
+trends <- trends_input |>
+  mutate(
+    month_start = parse_month(month_start),
+    original_index = trimws(relative_search_interest),
+    relative_search_interest = suppressWarnings(as.numeric(original_index))
+  ) |>
   arrange(song_title, artist_name, month_start)
 ```
 
@@ -122,11 +93,14 @@ trends <- bind_rows(lapply(available, read_one)) |>
 ```{r validate-trends}
 issues <- bind_rows(
   trends |>
+    filter(if_any(all_of(keys), ~ is.na(.x) | !nzchar(trimws(.x)))) |>
+    mutate(issue = "Missing song or artist"),
+
+  trends |>
     filter(
       is.na(month_start) |
         format(month_start, "%d") != "01" |
-        month_start < as.Date("2004-01-01") |
-        month_start > Sys.Date()
+        month_start < as.Date("2004-01-01")
     ) |>
     mutate(issue = "Invalid month"),
 
@@ -156,7 +130,7 @@ knitr::kable(issues)
 stopifnot(nrow(issues) == 0L)
 ```
 
-## Summarize and save the combined dataset
+## Summarize the combined dataset
 
 ```{r summarize-trends}
 trends |>
@@ -180,16 +154,11 @@ trends |>
   ) |>
   knitr::kable()
 
-write_csv(
-  trends,
-  "../data/processed/google_trends_combined.csv",
-  na = ""
-)
 ```
 
 ## Attach search interest to chart runs
 
-Keep one row per Billboard resurgence run. Compare relative search interest in the starting month with the previous month when both observations are available.
+Match by song title, artist, and month. Keep one row per Billboard resurgence run. Compare relative search interest in the starting month with the previous month when both observations are available.
 
 Monthly search interest cannot establish daily timing or causation. Missing observations and chart runs before 2004 remain missing.
 

@@ -443,14 +443,14 @@ display: none;
 <div id="TOC">
 <ul>
 <li><a href="#purpose" id="toc-purpose">Purpose</a></li>
-<li><a href="#read-lookup-and-working-dashboard" id="toc-read-lookup-and-working-dashboard">Read lookup and working
-dashboard</a></li>
-<li><a href="#standardize-monthly-exports" id="toc-standardize-monthly-exports">Standardize monthly
-exports</a></li>
+<li><a href="#read-the-combined-export-and-working-dashboard" id="toc-read-the-combined-export-and-working-dashboard">Read the
+combined export and working dashboard</a></li>
+<li><a href="#standardize-monthly-observations" id="toc-standardize-monthly-observations">Standardize monthly
+observations</a></li>
 <li><a href="#validate-google-trends-observations" id="toc-validate-google-trends-observations">Validate Google Trends
 observations</a></li>
-<li><a href="#summarize-and-save-the-combined-dataset" id="toc-summarize-and-save-the-combined-dataset">Summarize and save the
-combined dataset</a></li>
+<li><a href="#summarize-the-combined-dataset" id="toc-summarize-the-combined-dataset">Summarize the combined
+dataset</a></li>
 <li><a href="#attach-search-interest-to-chart-runs" id="toc-attach-search-interest-to-chart-runs">Attach search interest to
 chart runs</a></li>
 <li><a href="#export-the-integrated-dashboard-dataset" id="toc-export-the-integrated-dashboard-dataset">Export the integrated
@@ -460,61 +460,42 @@ dashboard dataset</a></li>
 
 <div id="purpose" class="section level2">
 <h2>Purpose</h2>
-<p>Combine the original monthly search-interest exports and any new
-exports. Use the case lookup to match songs to the current
-Billboard–MusicBrainz dashboard dataset. Independently normalized
-indices describe within-song interest; they do not measure comparable
-absolute search volume.</p>
+<p>Validate the combined monthly Google Trends export and attach search
+interest to eligible Billboard comeback runs. Independently normalized
+indices describe within-song interest. Absolute search volumes cannot be
+compared across songs using these indices.</p>
 </div>
-<div id="read-lookup-and-working-dashboard" class="section level2">
-<h2>Read lookup and working dashboard</h2>
-<pre class="r"><code>folder &lt;- &quot;../data/raw/google_trends&quot;
-lookup &lt;- read_csv(file.path(folder, &quot;google_trends_lookup.csv&quot;),
-                   col_types = cols(.default = col_character()))
-runs &lt;- read_csv(&quot;../data/processed/billboard_resurgence_dashboard.csv&quot;,
-                 col_types = cols(.default = col_character(),
-                   resurgence_start = col_date(), resurgence_end = col_date()))
+<div id="read-the-combined-export-and-working-dashboard" class="section level2">
+<h2>Read the combined export and working dashboard</h2>
+<p>Use the committed combined export as the monthly input. It includes
+the expanded song list. The individual raw files in the repository cover
+only part of that list.</p>
+<pre class="r"><code>trends_input &lt;- read_csv(
+  &quot;../data/processed/google_trends_combined.csv&quot;,
+  col_types = cols(.default = col_character())
+)
+runs &lt;- read_csv(
+  &quot;../data/processed/billboard_resurgence_dashboard.csv&quot;,
+  col_types = cols(
+    .default = col_character(),
+    resurgence_start = col_date(),
+    resurgence_end = col_date()
+  )
+)
 
-stop_for_problems(lookup)
+stop_for_problems(trends_input)
 stop_for_problems(runs)
 keys &lt;- c(&quot;song_title&quot;, &quot;artist_name&quot;)
-stopifnot(!anyDuplicated(lookup$case_id),
-          !anyDuplicated(lookup$file_name),
-          !anyDuplicated(lookup[keys]))
-
-current_songs &lt;- runs |&gt; distinct(song_title, artist_name)
-active &lt;- current_songs |&gt; left_join(lookup, by = keys, relationship = &quot;one-to-one&quot;)
-stopifnot(!anyNA(active$case_id))
-
-active &lt;- active |&gt;
-  mutate(file_available = file.exists(file.path(folder, file_name)))
-
-active |&gt; count(file_available)</code></pre>
-<pre><code>## # A tibble: 1 × 2
-##   file_available     n
-##   &lt;lgl&gt;          &lt;int&gt;
-## 1 TRUE              36</code></pre>
-<pre class="r"><code>active |&gt; filter(!file_available) |&gt;
-  select(case_id, song_title, artist_name, file_name) |&gt; knitr::kable()</code></pre>
-<table>
-<thead>
-<tr class="header">
-<th align="left">case_id</th>
-<th align="left">song_title</th>
-<th align="left">artist_name</th>
-<th align="left">file_name</th>
-</tr>
-</thead>
-<tbody>
-</tbody>
-</table>
+stopifnot(
+  nrow(trends_input) &gt; 0L,
+  nrow(runs) &gt; 0L,
+  all(c(keys, &quot;month_start&quot;, &quot;relative_search_interest&quot;) %in% names(trends_input))
+)</code></pre>
 </div>
-<div id="standardize-monthly-exports" class="section level2">
-<h2>Standardize monthly exports</h2>
-<p>Each export contains a month and relative search-interest index.
-Standardize dates before combining the files. Preserve values such as
-<code>&lt;1</code> in the original-index field rather than assigning an
-artificial numeric value.</p>
+<div id="standardize-monthly-observations" class="section level2">
+<h2>Standardize monthly observations</h2>
+<p>The combined export uses both ISO and U.S. dates. Preserve a literal
+<code>&lt;1</code> as text and leave its numeric value missing.</p>
 <pre class="r"><code>parse_month &lt;- function(x) {
   x &lt;- trimws(x)
 
@@ -545,50 +526,26 @@ artificial numeric value.</p>
   result
 }
 
-read_one &lt;- function(i) {
-  row &lt;- active[i, ]
-  path &lt;- file.path(folder, row$file_name)
-
-  x &lt;- read_csv(
-    path,
-    col_types = cols(.default = col_character())
-  )
-
-  stop_for_problems(x)
-
-  if (ncol(x) != 2L) {
-    stop(&quot;Expected two columns in &quot;, row$file_name)
-  }
-
-  raw &lt;- trimws(x[[2]])
-  index &lt;- suppressWarnings(as.numeric(raw))
-
-  tibble(
-    case_id = row$case_id,
-    song_title = row$song_title,
-    artist_name = row$artist_name,
-    month_start = parse_month(x[[1]]),
-    relative_search_interest = index,
-    original_index = raw
-  )
-}
-
-available &lt;- which(active$file_available)
-
-stopifnot(length(available) &gt; 0L)
-
-trends &lt;- bind_rows(lapply(available, read_one)) |&gt;
+trends &lt;- trends_input |&gt;
+  mutate(
+    month_start = parse_month(month_start),
+    original_index = trimws(relative_search_interest),
+    relative_search_interest = suppressWarnings(as.numeric(original_index))
+  ) |&gt;
   arrange(song_title, artist_name, month_start)</code></pre>
 </div>
 <div id="validate-google-trends-observations" class="section level2">
 <h2>Validate Google Trends observations</h2>
 <pre class="r"><code>issues &lt;- bind_rows(
   trends |&gt;
+    filter(if_any(all_of(keys), ~ is.na(.x) | !nzchar(trimws(.x)))) |&gt;
+    mutate(issue = &quot;Missing song or artist&quot;),
+
+  trends |&gt;
     filter(
       is.na(month_start) |
         format(month_start, &quot;%d&quot;) != &quot;01&quot; |
-        month_start &lt; as.Date(&quot;2004-01-01&quot;) |
-        month_start &gt; Sys.Date()
+        month_start &lt; as.Date(&quot;2004-01-01&quot;)
     ) |&gt;
     mutate(issue = &quot;Invalid month&quot;),
 
@@ -640,8 +597,8 @@ knitr::kable(issues)</code></pre>
 </table>
 <pre class="r"><code>stopifnot(nrow(issues) == 0L)</code></pre>
 </div>
-<div id="summarize-and-save-the-combined-dataset" class="section level2">
-<h2>Summarize and save the combined dataset</h2>
+<div id="summarize-the-combined-dataset" class="section level2">
+<h2>Summarize the combined dataset</h2>
 <pre class="r"><code>trends |&gt;
   summarise(
     total_observations = n(),
@@ -655,7 +612,7 @@ knitr::kable(issues)</code></pre>
 <pre><code>## # A tibble: 1 × 5
 ##   total_observations unique_songs earliest_month latest_month
 ##                &lt;int&gt;        &lt;int&gt; &lt;date&gt;         &lt;date&gt;      
-## 1               9900           36 2004-01-01     2026-11-01  
+## 1              12100           44 2004-01-01     2026-11-01  
 ## # ℹ 1 more variable: missing_interest_values &lt;int&gt;</code></pre>
 <pre class="r"><code>trends |&gt;
   group_by(song_title, artist_name) |&gt;
@@ -685,29 +642,43 @@ knitr::kable(issues)</code></pre>
 </thead>
 <tbody>
 <tr class="odd">
+<td align="left">1999</td>
+<td align="left">Prince</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="even">
 <td align="left">All I Want For Christmas Is You</td>
 <td align="left">Mariah Carey</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">American Kids</td>
 <td align="left">Kenny Chesney</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Baby</td>
 <td align="left">Justin Bieber Featuring Ludacris</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Beauty And A Beat</td>
 <td align="left">Justin Bieber Featuring Nicki Minaj</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="even">
+<td align="left">Bohemian Rhapsody</td>
+<td align="left">Queen</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
@@ -749,29 +720,43 @@ American)</td>
 <td align="left">2026-11-01</td>
 </tr>
 <tr class="even">
+<td align="left">Dreams</td>
+<td align="left">Fleetwood Mac</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="odd">
 <td align="left">Get Ur Freak On</td>
 <td align="left">Missy “Misdemeanor” Elliott</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">I Will Always Love You</td>
 <td align="left">Whitney Houston</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">In The End</td>
 <td align="left">Linkin Park</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">It’s Beginning To Look A Lot Like Christmas</td>
 <td align="left">Michael Buble</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="odd">
+<td align="left">Let Down</td>
+<td align="left">Radiohead</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
@@ -784,57 +769,71 @@ American)</td>
 <td align="left">2026-11-01</td>
 </tr>
 <tr class="odd">
+<td align="left">Lover, You Should’ve Come Over</td>
+<td align="left">Jeff Buckley</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="even">
 <td align="left">Lush Life</td>
 <td align="left">Zara Larsson</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Mama, I’m Coming Home</td>
 <td align="left">Ozzy Osbourne</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Mistletoe</td>
 <td align="left">Justin Bieber</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">My Boo</td>
 <td align="left">Ghost Town DJ’s</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Numb</td>
 <td align="left">Linkin Park</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Only Time</td>
 <td align="left">Enya</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Party In The U.S.A.</td>
 <td align="left">Miley Cyrus</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Party Up (Up In Here)</td>
 <td align="left">DMX</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="even">
+<td align="left">Purple Rain</td>
+<td align="left">Prince And The Revolution</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
@@ -847,8 +846,22 @@ American)</td>
 <td align="left">2026-11-01</td>
 </tr>
 <tr class="even">
+<td align="left">Running Up That Hill (A Deal with God)</td>
+<td align="left">Kate Bush</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="odd">
 <td align="left">Santa Tell Me</td>
 <td align="left">Ariana Grande</td>
+<td align="right">275</td>
+<td align="left">2004-01-01</td>
+<td align="left">2026-11-01</td>
+</tr>
+<tr class="even">
+<td align="left">Something In The Way</td>
+<td align="left">Nirvana</td>
 <td align="right">275</td>
 <td align="left">2004-01-01</td>
 <td align="left">2026-11-01</td>
@@ -940,17 +953,12 @@ Maestro Jahja Ling</td>
 </tr>
 </tbody>
 </table>
-<pre class="r"><code>write_csv(
-  trends,
-  &quot;../data/processed/google_trends_combined.csv&quot;,
-  na = &quot;&quot;
-)</code></pre>
 </div>
 <div id="attach-search-interest-to-chart-runs" class="section level2">
 <h2>Attach search interest to chart runs</h2>
-<p>Keep one row per Billboard resurgence run. Compare relative search
-interest in the starting month with the previous month when both
-observations are available.</p>
+<p>Match by song title, artist, and month. Keep one row per Billboard
+resurgence run. Compare relative search interest in the starting month
+with the previous month when both observations are available.</p>
 <p>Monthly search interest cannot establish daily timing or causation.
 Missing observations and chart runs before 2004 remain missing.</p>
 <pre class="r"><code>monthly &lt;- trends |&gt;
