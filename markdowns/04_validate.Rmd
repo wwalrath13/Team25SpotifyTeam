@@ -227,9 +227,11 @@ excluded_titles <- c(
   "all i want for christmas is you",
   "mistletoe",
   "it's beginning to look a lot like christmas",
+  "rockin' around the christmas tree",
   "santa tell me",
-  "underneath the tree",
-  "the star spangled banner"
+  "the star spangled banner",
+  "underneath the tree", 
+  "the christmas song (merry christmas to you)"
 )
 
 eligible_runs |>
