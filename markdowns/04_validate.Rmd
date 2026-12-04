@@ -273,3 +273,29 @@ if (nrow(validation_issues) > 0L) {
 }
 ```
 
+```{r}
+eligible_runs |>
+  filter(
+    resurgence_start >= as.Date("2010-01-01"),
+    resurgence_start <= as.Date("2026-11-07")
+  ) |>
+  mutate(
+    title = tolower(gsub("’", "'", trimws(song_title), fixed = TRUE)),
+    period = if_else(
+      resurgence_start < as.Date("2020-01-01"),
+      "2010–2019",
+      "2020–Nov. 7, 2026"
+    )
+  ) |>
+  filter(!(title %in% excluded_titles)) |>
+  group_by(period) |>
+  summarise(
+    runs = n(),
+    total_weeks = sum(weeks_charted),
+    avg_weeks = round(mean(weeks_charted), 2),
+    avg_peak_rank = round(mean(peak_rank), 2),
+    .groups = "drop"
+  ) |>
+  knitr::kable(digits = 2)
+```
+

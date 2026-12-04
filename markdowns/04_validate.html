@@ -1133,6 +1133,56 @@ if (nrow(validation_issues) &gt; 0L) {
   cat(&quot;Exported&quot;, n_eligible_runs, &quot;date-screened working runs (including provisional recordings) to&quot;, dashboard_path)
 }</code></pre>
 <pre><code>## Exported 71 date-screened working runs (including provisional recordings) to ../data/processed/billboard_resurgence_dashboard.csv</code></pre>
+<pre class="r"><code>eligible_runs |&gt;
+  filter(
+    resurgence_start &gt;= as.Date(&quot;2010-01-01&quot;),
+    resurgence_start &lt;= as.Date(&quot;2026-11-07&quot;)
+  ) |&gt;
+  mutate(
+    title = tolower(gsub(&quot;’&quot;, &quot;&#39;&quot;, trimws(song_title), fixed = TRUE)),
+    period = if_else(
+      resurgence_start &lt; as.Date(&quot;2020-01-01&quot;),
+      &quot;2010–2019&quot;,
+      &quot;2020–Nov. 7, 2026&quot;
+    )
+  ) |&gt;
+  filter(!(title %in% excluded_titles)) |&gt;
+  group_by(period) |&gt;
+  summarise(
+    runs = n(),
+    total_weeks = sum(weeks_charted),
+    avg_weeks = round(mean(weeks_charted), 2),
+    avg_peak_rank = round(mean(peak_rank), 2),
+    .groups = &quot;drop&quot;
+  ) |&gt;
+  knitr::kable(digits = 2)</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th align="left">period</th>
+<th align="right">runs</th>
+<th align="right">total_weeks</th>
+<th align="right">avg_weeks</th>
+<th align="right">avg_peak_rank</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">2010–2019</td>
+<td align="right">9</td>
+<td align="right">18</td>
+<td align="right">2.00</td>
+<td align="right">31.00</td>
+</tr>
+<tr class="even">
+<td align="left">2020–Nov. 7, 2026</td>
+<td align="right">29</td>
+<td align="right">77</td>
+<td align="right">2.66</td>
+<td align="right">31.31</td>
+</tr>
+</tbody>
+</table>
 </div>
 
 
