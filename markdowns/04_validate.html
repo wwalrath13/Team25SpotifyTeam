@@ -450,6 +450,8 @@ and pending review</a></li>
 recording review</a></li>
 <li><a href="#describe-the-eligible-comebacks" id="toc-describe-the-eligible-comebacks">Describe the eligible
 comebacks</a></li>
+<li><a href="#compare-chart-runs-before-and-after-title-exclusions" id="toc-compare-chart-runs-before-and-after-title-exclusions">Compare
+chart runs before and after title exclusions</a></li>
 <li><a href="#export-the-dashboard-dataset" id="toc-export-the-dashboard-dataset">Export the dashboard
 dataset</a></li>
 </ul>
@@ -503,9 +505,10 @@ if (nrow(runs) == 0L) {
 <p>Identify each run by song title, artist, and run start. Check that
 the dates are in order, the peak rank is between 1 and 100, and the
 number of weeks agrees with the run dates.</p>
-<p><code>03_merge.Rmd</code> assigns release-date eligibility using the
-1990-onward release window and the 10-year cutoff at the start of the
-run.</p>
+<p><code>03_merge.Rmd</code> uses the available original-release
+information to determine whether a chart run began at least 10 years
+after the recording’s original release. Billboard chart coverage begins
+in 1990, and recordings released before 1990 can qualify.</p>
 <pre class="r"><code>blank &lt;- function(x) {
   is.na(x) | trimws(x) == &quot;&quot;
 }
@@ -523,7 +526,6 @@ flag &lt;- function(data, condition, description) {
 
 allowed_statuses &lt;- c(
   &quot;Eligible by release date&quot;,
-  &quot;Excluded — released before 1990&quot;,
   &quot;Excluded — under 10 years&quot;,
   &quot;Pending — release date missing&quot;,
   &quot;Pending — invalid release date&quot;,
@@ -571,9 +573,8 @@ validation_issues &lt;- bind_rows(
   flag(
     runs,
     eligibility_status == &quot;Eligible by release date&quot; &amp;
-      (blank(release_date) | is.na(original_release_year) |
-         original_release_year &lt; 1990L),
-    &quot;Eligible run has missing release information or a pre-1990 release&quot;
+      (blank(release_date) | is.na(original_release_year)),
+    &quot;Eligible run has missing original-release information&quot;
   ),
   flag(
     runs,
@@ -624,13 +625,9 @@ runs |&gt;
 <tbody>
 <tr class="odd">
 <td align="left">Eligible by release date</td>
-<td align="right">59</td>
+<td align="right">71</td>
 </tr>
 <tr class="even">
-<td align="left">Excluded — released before 1990</td>
-<td align="right">12</td>
-</tr>
-<tr class="odd">
 <td align="left">Pending — release date too imprecise</td>
 <td align="right">2</td>
 </tr>
@@ -656,8 +653,8 @@ runs |&gt;
 <tr class="odd">
 <td align="right">73</td>
 <td align="right">42</td>
-<td align="right">59</td>
-<td align="right">36</td>
+<td align="right">71</td>
+<td align="right">42</td>
 </tr>
 </tbody>
 </table>
@@ -706,10 +703,10 @@ runs |&gt;
 </div>
 <div id="release-evidence-and-recording-review" class="section level2">
 <h2>Release evidence and recording review</h2>
-<p>The numeric release-date screen is independent of recording
-verification. Provisional records are included in the working dashboard
-with review status so they can be distinguished from the earlier pilot
-reviews.</p>
+<p>Eligibility under the 10-year rule and verification of the exact
+recording version are tracked separately. Eligible runs with provisional
+recording matches are included in the dashboard export with their review
+status.</p>
 <pre class="r"><code>eligible_runs |&gt;
   distinct(song_title, artist_name, review_status) |&gt;
   count(review_status, name = &quot;songs&quot;) |&gt;
@@ -724,13 +721,17 @@ reviews.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Prior pilot review</td>
-<td align="right">7</td>
+<td align="right">9</td>
 </tr>
 <tr class="even">
 <td align="left">Provisional - API year corroborated</td>
-<td align="right">25</td>
+<td align="right">26</td>
 </tr>
 <tr class="odd">
+<td align="left">Provisional - original release needs evidence</td>
+<td align="right">3</td>
+</tr>
+<tr class="even">
 <td align="left">Provisional - release-group year corroborated</td>
 <td align="right">4</td>
 </tr>
@@ -908,6 +909,22 @@ credit.</td>
 featured credits and version before approval.</td>
 </tr>
 <tr class="odd">
+<td align="left">Rockin’ Around The Christmas Tree</td>
+<td align="left">Brenda Lee</td>
+<td align="left">1958</td>
+<td align="left">Provisional - original release needs evidence</td>
+<td align="left">Prior proposed release year not returned by exact-title
+search; verify original album or single.</td>
+</tr>
+<tr class="even">
+<td align="left">The Christmas Song (Merry Christmas To You)</td>
+<td align="left">Nat “King” Cole</td>
+<td align="left">1961</td>
+<td align="left">Provisional - original release needs evidence</td>
+<td align="left">1961 recording proposed; multiple Nat King Cole
+recordings exist. Confirm charted version.</td>
+</tr>
+<tr class="odd">
 <td align="left">Yeah!</td>
 <td align="left">Usher Featuring Lil Jon &amp; Ludacris</td>
 <td align="left">2004</td>
@@ -916,6 +933,14 @@ featured credits and version before approval.</td>
 featured credits and version before approval.</td>
 </tr>
 <tr class="even">
+<td align="left">Thriller</td>
+<td align="left">Michael Jackson</td>
+<td align="left">1982-11-30</td>
+<td align="left">Provisional - API year corroborated</td>
+<td align="left">Exact-title API candidate(s) corroborate year; inspect
+featured credits and version before approval.</td>
+</tr>
+<tr class="odd">
 <td align="left">Santa Tell Me</td>
 <td align="left">Ariana Grande</td>
 <td align="left">2014-11-24</td>
@@ -923,7 +948,7 @@ featured credits and version before approval.</td>
 <td align="left">Exact-title API candidate(s) corroborate year; inspect
 featured credits and version before approval.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Underneath The Tree</td>
 <td align="left">Kelly Clarkson</td>
 <td align="left">2013</td>
@@ -931,7 +956,7 @@ featured credits and version before approval.</td>
 <td align="left">Exact-title API candidate(s) corroborate year; inspect
 featured credits and version before approval.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Courtesy Of The Red, White And Blue (The Angry
 American)</td>
 <td align="left">Toby Keith</td>
@@ -940,7 +965,7 @@ American)</td>
 <td align="left">Exact-title API candidate(s) corroborate year; inspect
 featured credits and version before approval.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Trap Queen</td>
 <td align="left">Fetty Wap</td>
 <td align="left">2014</td>
@@ -948,7 +973,7 @@ featured credits and version before approval.</td>
 <td align="left">Exact-title API candidate(s) corroborate year; inspect
 featured credits and version before approval.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Baby</td>
 <td align="left">Justin Bieber Featuring Ludacris</td>
 <td align="left">2010</td>
@@ -956,7 +981,7 @@ featured credits and version before approval.</td>
 <td align="left">Exact-title API candidate(s) corroborate year; inspect
 featured credits and version before approval.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">Beauty And A Beat</td>
 <td align="left">Justin Bieber Featuring Nicki Minaj</td>
 <td align="left">2012</td>
@@ -964,13 +989,21 @@ featured credits and version before approval.</td>
 <td align="left">Multiple 2012 exact-title results; verify original
 Believe album version, not remixes.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Confident</td>
 <td align="left">Justin Bieber Featuring Chance the Rapper</td>
 <td align="left">2013</td>
 <td align="left">Provisional - API year corroborated</td>
 <td align="left">API search reports August 2013; prior proposed December
 date differs. Verify first official release.</td>
+</tr>
+<tr class="even">
+<td align="left">Billie Jean</td>
+<td align="left">Michael Jackson</td>
+<td align="left">1982</td>
+<td align="left">Provisional - original release needs evidence</td>
+<td align="left">Prior proposed release year not returned by exact-title
+search; verify original album or single.</td>
 </tr>
 <tr class="odd">
 <td align="left">American Kids</td>
@@ -1013,13 +1046,74 @@ cutoff.</p>
   cat(&quot;No runs currently meet the release-date criteria.&quot;)
 }</code></pre>
 <pre><code>##  age_at_resurgence_years   peak_rank     weeks_charted   
-##  Min.   :10.0            Min.   : 1.00   Min.   : 1.000  
-##  1st Qu.:11.3            1st Qu.:10.00   1st Qu.: 1.000  
-##  Median :13.9            Median :26.00   Median : 3.000  
-##  Mean   :16.1            Mean   :24.39   Mean   : 3.814  
-##  3rd Qu.:21.3            3rd Qu.:38.00   3rd Qu.: 5.000  
-##  Max.   :33.7            Max.   :50.00   Max.   :29.000  
-##  NAs    :38</code></pre>
+##  Min.   :10.00           Min.   : 1.00   Min.   : 1.000  
+##  1st Qu.:11.57           1st Qu.: 9.00   1st Qu.: 1.000  
+##  Median :15.60           Median :21.00   Median : 3.000  
+##  Mean   :20.90           Mean   :22.48   Mean   : 3.915  
+##  3rd Qu.:24.20           3rd Qu.:37.00   3rd Qu.: 6.000  
+##  Max.   :43.90           Max.   :50.00   Max.   :29.000  
+##  NAs    :45</code></pre>
+</div>
+<div id="compare-chart-runs-before-and-after-title-exclusions" class="section level2">
+<h2>Compare chart runs before and after title exclusions</h2>
+<p>Each row counts as one chart run. We group runs by the date they
+began. Whitney Houston’s “The Star Spangled Banner” is on the exclusion
+list, and its 2001 run falls outside both periods shown.</p>
+<pre class="r"><code>excluded_titles &lt;- c(
+  &quot;all i want for christmas is you&quot;,
+  &quot;mistletoe&quot;,
+  &quot;it&#39;s beginning to look a lot like christmas&quot;,
+  &quot;santa tell me&quot;,
+  &quot;underneath the tree&quot;,
+  &quot;the star spangled banner&quot;
+)
+
+eligible_runs |&gt;
+  filter(
+    resurgence_start &gt;= as.Date(&quot;2010-01-01&quot;),
+    resurgence_start &lt;= as.Date(&quot;2026-11-07&quot;)
+  ) |&gt;
+  mutate(
+    period = if_else(
+      resurgence_start &lt; as.Date(&quot;2020-01-01&quot;),
+      &quot;2010–2019&quot;,
+      &quot;2020–Nov. 7, 2026&quot;
+    ),
+    title = tolower(gsub(&quot;’&quot;, &quot;&#39;&quot;, trimws(song_title), fixed = TRUE))
+  ) |&gt;
+  group_by(period) |&gt;
+  summarise(
+    `All eligible chart runs` = n(),
+    `After excluding listed titles` = sum(!(title %in% excluded_titles)),
+    .groups = &quot;drop&quot;
+  ) |&gt;
+  knitr::kable()</code></pre>
+<table>
+<colgroup>
+<col width="25%" />
+<col width="33%" />
+<col width="41%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">period</th>
+<th align="right">All eligible chart runs</th>
+<th align="right">After excluding listed titles</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">2010–2019</td>
+<td align="right">17</td>
+<td align="right">9</td>
+</tr>
+<tr class="even">
+<td align="left">2020–Nov. 7, 2026</td>
+<td align="right">53</td>
+<td align="right">35</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="export-the-dashboard-dataset" class="section level2">
 <h2>Export the dashboard dataset</h2>
@@ -1036,7 +1130,7 @@ if (nrow(validation_issues) &gt; 0L) {
   write_csv(eligible_runs, dashboard_path, na = &quot;&quot;)
   cat(&quot;Exported&quot;, n_eligible_runs, &quot;date-screened working runs (including provisional recordings) to&quot;, dashboard_path)
 }</code></pre>
-<pre><code>## Exported 59 date-screened working runs (including provisional recordings) to ../data/processed/billboard_resurgence_dashboard.csv</code></pre>
+<pre><code>## Exported 71 date-screened working runs (including provisional recordings) to ../data/processed/billboard_resurgence_dashboard.csv</code></pre>
 </div>
 
 

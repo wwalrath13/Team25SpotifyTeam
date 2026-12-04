@@ -60,7 +60,7 @@ if (nrow(runs) == 0L) {
 
 Identify each run by song title, artist, and run start. Check that the dates are in order, the peak rank is between 1 and 100, and the number of weeks agrees with the run dates.
 
-`03_merge.Rmd` assigns release-date eligibility using the 1990-onward release window and the 10-year cutoff at the start of the run.
+`03_merge.Rmd` uses the available original-release information to determine whether a chart run began at least 10 years after the recording’s original release. Billboard chart coverage begins in 1990, and recordings released before 1990 can qualify.
 
 ```{r validation-table}
 blank <- function(x) {
@@ -80,7 +80,6 @@ flag <- function(data, condition, description) {
 
 allowed_statuses <- c(
   "Eligible by release date",
-  "Excluded — released before 1990",
   "Excluded — under 10 years",
   "Pending — release date missing",
   "Pending — invalid release date",
@@ -128,9 +127,8 @@ validation_issues <- bind_rows(
   flag(
     runs,
     eligibility_status == "Eligible by release date" &
-      (blank(release_date) | is.na(original_release_year) |
-         original_release_year < 1990L),
-    "Eligible run has missing release information or a pre-1990 release"
+      (blank(release_date) | is.na(original_release_year)),
+    "Eligible run has missing original-release information"
   ),
   flag(
     runs,
@@ -192,7 +190,7 @@ runs |>
 
 ## Release evidence and recording review
 
-The numeric release-date screen is independent of recording verification. Provisional records are included in the working dashboard with review status so they can be distinguished from the earlier pilot reviews.
+Eligibility under the 10-year rule and verification of the exact recording version are tracked separately. Eligible runs with provisional recording matches are included in the dashboard export with their review status.
 
 ```{r review-evidence-summary}
 eligible_runs |>
@@ -220,6 +218,42 @@ if (n_eligible_runs > 0L) {
 }
 ```
 
+## Compare chart runs before and after title exclusions
+
+Each row counts as one chart run. We group runs by the date they began. Whitney Houston’s “The Star Spangled Banner” is on the exclusion list, and its 2001 run falls outside both periods shown.
+
+```{r slide-comparison}
+excluded_titles <- c(
+  "all i want for christmas is you",
+  "mistletoe",
+  "it's beginning to look a lot like christmas",
+  "santa tell me",
+  "underneath the tree",
+  "the star spangled banner"
+)
+
+eligible_runs |>
+  filter(
+    resurgence_start >= as.Date("2010-01-01"),
+    resurgence_start <= as.Date("2026-11-07")
+  ) |>
+  mutate(
+    period = if_else(
+      resurgence_start < as.Date("2020-01-01"),
+      "2010–2019",
+      "2020–Nov. 7, 2026"
+    ),
+    title = tolower(gsub("’", "'", trimws(song_title), fixed = TRUE))
+  ) |>
+  group_by(period) |>
+  summarise(
+    `All eligible chart runs` = n(),
+    `After excluding listed titles` = sum(!(title %in% excluded_titles)),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
 ## Export the dashboard dataset
 
 After the structural checks pass, export one row per run that passes the release-date screen. Pending and excluded runs remain in the validation report.
@@ -236,3 +270,4 @@ if (nrow(validation_issues) > 0L) {
   cat("Exported", n_eligible_runs, "date-screened working runs (including provisional recordings) to", dashboard_path)
 }
 ```
+

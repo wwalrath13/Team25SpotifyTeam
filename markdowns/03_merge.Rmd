@@ -176,7 +176,7 @@ run_summary <- chart_weeks |>
 
 ## Calculate age and screen eligibility
 
-The comeback sample covers recordings originally released in 1990 or later and at least 10 years old at the start of the run. Exact age is reported only for a full release date. For partial dates, use the earliest and latest possible release dates to determine whether the 10-year cutoff is certain. Keep uncertain cases pending.
+The Billboard Hot 100 history used here begins in 1990. A chart run qualifies if its observed start is at least 10 years after the recording’s original release. Recordings released before 1990 can qualify. Age in years is reported only when a full release date is available. For partial dates, we use the earliest and latest possible release dates to determine whether the 10-year requirement is met. Uncertain cases remain pending.
 
 ```{r screen-runs}
 parse_full_date <- function(x) {
@@ -232,7 +232,6 @@ case_summary <- run_summary |>
     eligibility_status = case_when(
       is.na(release_date) ~ "Pending — release date missing",
       is.na(earliest_release) ~ "Pending — invalid release date",
-      original_release_year < 1990L ~ "Excluded — released before 1990",
       at_least_ten_years(resurgence_start, latest_release) ~ "Eligible by release date",
       !at_least_ten_years(resurgence_start, earliest_release) ~ "Excluded — under 10 years",
       TRUE ~ "Pending — release date too imprecise"
