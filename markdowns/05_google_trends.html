@@ -455,6 +455,10 @@ dataset</a></li>
 chart runs</a></li>
 <li><a href="#export-the-integrated-dashboard-dataset" id="toc-export-the-integrated-dashboard-dataset">Export the integrated
 dashboard dataset</a></li>
+<li><a href="#analyze-changes-in-search-interest-around-resurgences" id="toc-analyze-changes-in-search-interest-around-resurgences">Analyze
+changes in search interest around resurgences</a></li>
+<li><a href="#check-how-many-resurgence-runs-had-enough-data-to-compare" id="toc-check-how-many-resurgence-runs-had-enough-data-to-compare">Check
+how many resurgence runs had enough data to compare</a></li>
 </ul>
 </div>
 
@@ -1053,6 +1057,54 @@ enriched |&gt;
 dashboard views. Google Trends indices measure relative search interest
 within individual queries and should not be interpreted as directly
 comparable absolute search volumes across songs.</p>
+</div>
+<div id="analyze-changes-in-search-interest-around-resurgences" class="section level2">
+<h2>Analyze changes in search interest around resurgences</h2>
+<p>Compare Google Trends search interest during each Billboard
+resurgence month with the previous month to identify changes in public
+search interest. Categorize each resurgence run as an increase,
+decrease, or no change, then summarize the number and percentage of runs
+in each category.</p>
+<p>Only include resurgence runs with available search-interest data for
+both months. These comparisons measure changes in relative search
+interest, not actual search volume, and do not establish that increased
+search interest caused a song’s chart resurgence.</p>
+<pre class="r"><code>interest_change_summary &lt;- enriched |&gt;
+  filter(!is.na(interest_change)) |&gt;
+  mutate(
+    interest_pattern = case_when(
+      interest_change &gt; 0 ~ &quot;Increased interest&quot;,
+      interest_change &lt; 0 ~ &quot;Decreased interest&quot;,
+      interest_change == 0 ~ &quot;No change&quot;
+    )
+  ) |&gt;
+  count(interest_pattern, name = &quot;resurgence_runs&quot;) |&gt;
+  mutate(
+    percentage = round(
+      100 * resurgence_runs / sum(resurgence_runs),
+      1
+    )
+  )
+
+interest_change_summary</code></pre>
+<pre><code>## # A tibble: 2 × 3
+##   interest_pattern   resurgence_runs percentage
+##   &lt;chr&gt;                        &lt;int&gt;      &lt;dbl&gt;
+## 1 Decreased interest               8       13.8
+## 2 Increased interest              50       86.2</code></pre>
+</div>
+<div id="check-how-many-resurgence-runs-had-enough-data-to-compare" class="section level2">
+<h2>Check how many resurgence runs had enough data to compare</h2>
+<pre class="r"><code>enriched |&gt;
+  summarise(
+    total_runs = n(),
+    comparable_runs = sum(!is.na(interest_change)),
+    missing_comparisons = sum(is.na(interest_change))
+  )</code></pre>
+<pre><code>## # A tibble: 1 × 3
+##   total_runs comparable_runs missing_comparisons
+##        &lt;int&gt;           &lt;int&gt;               &lt;int&gt;
+## 1         59              58                   1</code></pre>
 </div>
 
 

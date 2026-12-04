@@ -234,3 +234,42 @@ enriched |>
 ```
 
 The separate monthly and run-level datasets support different dashboard views. Google Trends indices measure relative search interest within individual queries and should not be interpreted as directly comparable absolute search volumes across songs.
+
+## Analyze changes in search interest around resurgences
+
+Compare Google Trends search interest during each Billboard resurgence month with the previous month to identify changes in public search interest. Categorize each resurgence run as an increase, decrease, or no change, then summarize the number and percentage of runs in each category.
+
+Only include resurgence runs with available search-interest data for both months. These comparisons measure changes in relative search interest, not actual search volume, and do not establish that increased search interest caused a song's chart resurgence.
+
+```{r analyze-interest-changes}
+interest_change_summary <- enriched |>
+  filter(!is.na(interest_change)) |>
+  mutate(
+    interest_pattern = case_when(
+      interest_change > 0 ~ "Increased interest",
+      interest_change < 0 ~ "Decreased interest",
+      interest_change == 0 ~ "No change"
+    )
+  ) |>
+  count(interest_pattern, name = "resurgence_runs") |>
+  mutate(
+    percentage = round(
+      100 * resurgence_runs / sum(resurgence_runs),
+      1
+    )
+  )
+
+interest_change_summary
+```
+
+
+## Check how many resurgence runs had enough data to compare
+
+```{r check-comparable-runs}
+enriched |>
+  summarise(
+    total_runs = n(),
+    comparable_runs = sum(!is.na(interest_change)),
+    missing_comparisons = sum(is.na(interest_change))
+  )
+```
