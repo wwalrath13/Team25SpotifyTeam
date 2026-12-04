@@ -445,7 +445,7 @@ write_csv(all_song_results, output_path)
 
 Review the MusicBrainz candidates against the original release of the recording that charted. Check featured credits and distinguish original recordings from alternative versions and later reissues. The retry output keeps the Billboard credit in `searched_artist` and records the lead artist used for the retry in `lookup_artist`.
 
-Add reviewed dates to the existing `release_date` column in `data/processed/billboard_older_song_candidates.csv`. Match on Westin's exact song and artist fields and repeat each reviewed date across its chart weeks. Preserve the precision you can verify and leave unresolved dates blank. The comeback sample uses releases from 1990 onward that were at least 10 years old when their verified chart run began.
+Add reviewed dates to the existing `release_date` column in `data/processed/billboard_older_song_candidates.csv`. Match on Westin's exact song and artist fields and repeat each reviewed date across its chart weeks. Preserve the precision you can verify and leave unresolved dates blank. Our Billboard chart history begins in 1990. Recordings released before 1990 can qualify if their observed chart run began at least 10 years after the original release.
 
 ## Source 2: Billboard Hot 100 (Web Scraping)
 

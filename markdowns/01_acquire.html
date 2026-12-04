@@ -763,51 +763,6 @@ writeLines(
   distinct()
 
 print(test_songs, n = Inf)</code></pre>
-<pre><code>## # A tibble: 42 × 2
-##    song_title                                               artist              
-##    &lt;chr&gt;                                                    &lt;chr&gt;               
-##  1 The Star Spangled Banner                                 &quot;Whitney Houston Fe…
-##  2 I Will Always Love You                                   &quot;Whitney Houston&quot;   
-##  3 All I Want For Christmas Is You                          &quot;Mariah Carey&quot;      
-##  4 Only Time                                                &quot;Enya&quot;              
-##  5 Work It                                                  &quot;Missy \&quot;Misdemeano…
-##  6 Get Ur Freak On                                          &quot;Missy \&quot;Misdemeano…
-##  7 1999                                                     &quot;Prince&quot;            
-##  8 My Boo                                                   &quot;Ghost Town DJ&#39;s&quot;   
-##  9 Numb                                                     &quot;Linkin Park&quot;       
-## 10 In The End                                               &quot;Linkin Park&quot;       
-## 11 Bohemian Rhapsody                                        &quot;Queen&quot;             
-## 12 Ruff Ryders&#39; Anthem                                      &quot;DMX&quot;               
-## 13 Party Up (Up In Here)                                    &quot;DMX&quot;               
-## 14 X Gon&#39; Give It To Ya                                     &quot;DMX&quot;               
-## 15 It&#39;s Beginning To Look A Lot Like Christmas              &quot;Michael Buble&quot;     
-## 16 Mistletoe                                                &quot;Justin Bieber&quot;     
-## 17 Still D.R.E.                                             &quot;Dr. Dre Featuring …
-## 18 The Next Episode                                         &quot;Dr. Dre Featuring …
-## 19 Lose Yourself                                            &quot;Eminem&quot;            
-## 20 Sure Thing                                               &quot;Miguel&quot;            
-## 21 Umbrella                                                 &quot;Rihanna Featuring …
-## 22 Diamonds                                                 &quot;Rihanna&quot;           
-## 23 We Found Love                                            &quot;Rihanna Featuring …
-## 24 Party In The U.S.A.                                      &quot;Miley Cyrus&quot;       
-## 25 Underneath The Tree                                      &quot;Kelly Clarkson&quot;    
-## 26 Rockin&#39; Around The Christmas Tree                        &quot;Brenda Lee&quot;        
-## 27 The Christmas Song (Merry Christmas To You)              &quot;Nat \&quot;King\&quot; Cole&quot; 
-## 28 Yeah!                                                    &quot;Usher Featuring Li…
-## 29 Bye Bye Bye                                              &quot;*NSYNC&quot;            
-## 30 Thriller                                                 &quot;Michael Jackson&quot;   
-## 31 Santa Tell Me                                            &quot;Ariana Grande&quot;     
-## 32 Courtesy Of The Red, White And Blue (The Angry American) &quot;Toby Keith&quot;        
-## 33 Mama, I&#39;m Coming Home                                    &quot;Ozzy Osbourne&quot;     
-## 34 Trap Queen                                               &quot;Fetty Wap&quot;         
-## 35 Beauty And A Beat                                        &quot;Justin Bieber Feat…
-## 36 Baby                                                     &quot;Justin Bieber Feat…
-## 37 Confident                                                &quot;Justin Bieber Feat…
-## 38 Billie Jean                                              &quot;Michael Jackson&quot;   
-## 39 Chicken Fried                                            &quot;Zac Brown Band&quot;    
-## 40 American Kids                                            &quot;Kenny Chesney&quot;     
-## 41 Wonderwall                                               &quot;Oasis&quot;             
-## 42 Lush Life                                                &quot;Zara Larsson&quot;</code></pre>
 </div>
 <div id="step-8-retrieve-recording-information-for-each-song" class="section level3">
 <h3>Step 8: Retrieve Recording Information for Each Song</h3>
@@ -939,12 +894,10 @@ for (i in which(vapply(batch_results, nrow, integer(1)) == 0L)) {
   }
 }
 
-cat(&quot;Song–artist pairs with no recording results:\n&quot;)</code></pre>
-<pre><code>## Song–artist pairs with no recording results:</code></pre>
-<pre class="r"><code>print(test_songs[vapply(batch_results, nrow, integer(1)) == 0L, ], n = Inf)</code></pre>
-<pre><code>## # A tibble: 0 × 2
-## # ℹ 2 variables: song_title &lt;chr&gt;, artist &lt;chr&gt;</code></pre>
-<pre class="r"><code>all_song_results &lt;- bind_rows(batch_results)
+cat(&quot;Song–artist pairs with no recording results:\n&quot;)
+print(test_songs[vapply(batch_results, nrow, integer(1)) == 0L, ], n = Inf)
+
+all_song_results &lt;- bind_rows(batch_results)
 
 if (nrow(all_song_results) == 0L) {
   stop(&quot;No candidate searches returned recordings. The CSV was not updated.&quot;)
@@ -955,94 +908,9 @@ all_song_results &lt;- all_song_results |&gt;
   arrange(searched_artist, searched_title, release_year)
 
 all_song_results |&gt;
-  count(searched_title, searched_artist)</code></pre>
-<pre><code>##                                              searched_title
-## 1                                                      1999
-## 2                           All I Want For Christmas Is You
-## 3                                             American Kids
-## 4                                                      Baby
-## 5                                         Beauty And A Beat
-## 6                                               Billie Jean
-## 7                                         Bohemian Rhapsody
-## 8                                               Bye Bye Bye
-## 9                                             Chicken Fried
-## 10                                                Confident
-## 11 Courtesy Of The Red, White And Blue (The Angry American)
-## 12                                                 Diamonds
-## 13                                          Get Ur Freak On
-## 14                                   I Will Always Love You
-## 15                                               In The End
-## 16              It&#39;s Beginning To Look A Lot Like Christmas
-## 17                                            Lose Yourself
-## 18                                                Lush Life
-## 19                                    Mama, I&#39;m Coming Home
-## 20                                                Mistletoe
-## 21                                                   My Boo
-## 22                                                     Numb
-## 23                                                Only Time
-## 24                                      Party In The U.S.A.
-## 25                                    Party Up (Up In Here)
-## 26                        Rockin&#39; Around The Christmas Tree
-## 27                                      Ruff Ryders&#39; Anthem
-## 28                                            Santa Tell Me
-## 29                                             Still D.R.E.
-## 30                                               Sure Thing
-## 31              The Christmas Song (Merry Christmas To You)
-## 32                                         The Next Episode
-## 33                                 The Star Spangled Banner
-## 34                                                 Thriller
-## 35                                               Trap Queen
-## 36                                                 Umbrella
-## 37                                      Underneath The Tree
-## 38                                            We Found Love
-## 39                                               Wonderwall
-## 40                                                  Work It
-## 41                                     X Gon&#39; Give It To Ya
-## 42                                                    Yeah!
-##                                                         searched_artist  n
-## 1                                                                Prince 25
-## 2                                                          Mariah Carey 25
-## 3                                                         Kenny Chesney  2
-## 4                                      Justin Bieber Featuring Ludacris 22
-## 5                                   Justin Bieber Featuring Nicki Minaj  1
-## 6                                                       Michael Jackson 25
-## 7                                                                 Queen 25
-## 8                                                                *NSYNC 25
-## 9                                                        Zac Brown Band 11
-## 10                            Justin Bieber Featuring Chance the Rapper  5
-## 11                                                           Toby Keith  4
-## 12                                                              Rihanna 25
-## 13                                          Missy &quot;Misdemeanor&quot; Elliott 25
-## 14                                                      Whitney Houston 25
-## 15                                                          Linkin Park 25
-## 16                                                        Michael Buble  7
-## 17                                                               Eminem 25
-## 18                                                         Zara Larsson 15
-## 19                                                        Ozzy Osbourne 25
-## 20                                                        Justin Bieber 12
-## 21                                                      Ghost Town DJ&#39;s 25
-## 22                                                          Linkin Park 25
-## 23                                                                 Enya 25
-## 24                                                          Miley Cyrus 21
-## 25                                                                  DMX 25
-## 26                                                           Brenda Lee 25
-## 27                                                                  DMX 25
-## 28                                                        Ariana Grande  8
-## 29                                         Dr. Dre Featuring Snoop Dogg  4
-## 30                                                               Miguel 14
-## 31                                                      Nat &quot;King&quot; Cole 25
-## 32                                         Dr. Dre Featuring Snoop Dogg  2
-## 33 Whitney Houston Featuring The Florida Orchestra / Maestro Jahja Ling  3
-## 34                                                      Michael Jackson 25
-## 35                                                            Fetty Wap 24
-## 36                                              Rihanna Featuring Jay-Z 25
-## 37                                                       Kelly Clarkson  8
-## 38                                      Rihanna Featuring Calvin Harris  1
-## 39                                                                Oasis 25
-## 40                                          Missy &quot;Misdemeanor&quot; Elliott 25
-## 41                                                                  DMX 25
-## 42                                   Usher Featuring Lil Jon &amp; Ludacris  4</code></pre>
-<pre class="r"><code>write_csv(all_song_results, output_path)</code></pre>
+  count(searched_title, searched_artist)
+
+write_csv(all_song_results, output_path)</code></pre>
 </div>
 <div id="source-limitations" class="section level3">
 <h3>Source limitations</h3>
@@ -1078,9 +946,9 @@ records the lead artist used for the retry in
 in <code>data/processed/billboard_older_song_candidates.csv</code>.
 Match on Westin’s exact song and artist fields and repeat each reviewed
 date across its chart weeks. Preserve the precision you can verify and
-leave unresolved dates blank. The comeback sample uses releases from
-1990 onward that were at least 10 years old when their verified chart
-run began.</p>
+leave unresolved dates blank. Our Billboard chart history begins in
+1990. Recordings released before 1990 can qualify if their observed
+chart run began at least 10 years after the original release.</p>
 </div>
 </div>
 <div id="source-2-billboard-hot-100-web-scraping" class="section level2">
@@ -1223,7 +1091,7 @@ needed.</p>
 )
 
 tibble(file_name = trends_files)</code></pre>
-<pre><code>## # A tibble: 15 × 1
+<pre><code>## # A tibble: 45 × 1
 ##    file_name      
 ##    &lt;chr&gt;          
 ##  1 case_01_RSI.csv
@@ -1236,11 +1104,7 @@ tibble(file_name = trends_files)</code></pre>
 ##  8 case_08_RSI.csv
 ##  9 case_09_RSI.csv
 ## 10 case_10_RSI.csv
-## 11 case_11_RSI.csv
-## 12 case_12_RSI.csv
-## 13 case_13_RSI.csv
-## 14 case_14_RSI.csv
-## 15 case_15_RSI.csv</code></pre>
+## # ℹ 35 more rows</code></pre>
 <p>The cleaning stage will standardize the monthly date and relative
 search interest columns and attach the appropriate song and artist
 identifiers.</p>

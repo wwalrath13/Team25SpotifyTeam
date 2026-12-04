@@ -614,11 +614,13 @@ run_summary &lt;- chart_weeks |&gt;
 </div>
 <div id="calculate-age-and-screen-eligibility" class="section level2">
 <h2>Calculate age and screen eligibility</h2>
-<p>The comeback sample covers recordings originally released in 1990 or
-later and at least 10 years old at the start of the run. Exact age is
-reported only for a full release date. For partial dates, use the
-earliest and latest possible release dates to determine whether the
-10-year cutoff is certain. Keep uncertain cases pending.</p>
+<p>The Billboard Hot 100 history used here begins in 1990. A chart run
+qualifies if its observed start is at least 10 years after the
+recording’s original release. Recordings released before 1990 can
+qualify. Age in years is reported only when a full release date is
+available. For partial dates, we use the earliest and latest possible
+release dates to determine whether the 10-year requirement is met.
+Uncertain cases remain pending.</p>
 <pre class="r"><code>parse_full_date &lt;- function(x) {
   valid_shape &lt;- !is.na(x) &amp; grepl(&quot;^\\d{4}-\\d{2}-\\d{2}$&quot;, x)
   parsed &lt;- as.Date(if_else(valid_shape, x, NA_character_), &quot;%Y-%m-%d&quot;)
@@ -672,7 +674,6 @@ case_summary &lt;- run_summary |&gt;
     eligibility_status = case_when(
       is.na(release_date) ~ &quot;Pending — release date missing&quot;,
       is.na(earliest_release) ~ &quot;Pending — invalid release date&quot;,
-      original_release_year &lt; 1990L ~ &quot;Excluded — released before 1990&quot;,
       at_least_ten_years(resurgence_start, latest_release) ~ &quot;Eligible by release date&quot;,
       !at_least_ten_years(resurgence_start, earliest_release) ~ &quot;Excluded — under 10 years&quot;,
       TRUE ~ &quot;Pending — release date too imprecise&quot;
@@ -697,12 +698,11 @@ stopifnot(nrow(case_summary) == nrow(selected_runs))
 
 case_summary |&gt;
   count(eligibility_status, name = &quot;candidate_runs&quot;)</code></pre>
-<pre><code>## # A tibble: 3 × 2
+<pre><code>## # A tibble: 2 × 2
 ##   eligibility_status                   candidate_runs
 ##   &lt;chr&gt;                                         &lt;int&gt;
-## 1 Eligible by release date                         59
-## 2 Excluded — released before 1990                  12
-## 3 Pending — release date too imprecise              2</code></pre>
+## 1 Eligible by release date                         71
+## 2 Pending — release date too imprecise              2</code></pre>
 <pre class="r"><code>case_summary |&gt;
   filter(startsWith(eligibility_status, &quot;Pending&quot;)) |&gt;
   print(n = Inf, width = Inf)</code></pre>
