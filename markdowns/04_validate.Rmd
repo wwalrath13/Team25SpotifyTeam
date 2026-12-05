@@ -273,6 +273,12 @@ if (nrow(validation_issues) > 0L) {
 }
 ```
 
+### Power BI Validation: Qualifying Hot 100 Runs by Start Period
+
+This table checks the run counts, total weeks charted, average weeks charted,
+and average peak rank for 2010–2019 and 2020–Nov. 7, 2026, after applying
+the 8-song exclusion list.
+
 ```{r}
 eligible_runs |>
   filter(

@@ -452,8 +452,11 @@ recording review</a></li>
 comebacks</a></li>
 <li><a href="#compare-chart-runs-before-and-after-title-exclusions" id="toc-compare-chart-runs-before-and-after-title-exclusions">Compare
 chart runs before and after title exclusions</a></li>
-<li><a href="#export-the-dashboard-dataset" id="toc-export-the-dashboard-dataset">Export the dashboard
-dataset</a></li>
+<li><a href="#export-the-dashboard-dataset" id="toc-export-the-dashboard-dataset">Export the dashboard dataset</a>
+<ul>
+<li><a href="#power-bi-validation-qualifying-hot-100-runs-by-start-period" id="toc-power-bi-validation-qualifying-hot-100-runs-by-start-period">Power
+BI Validation: Qualifying Hot 100 Runs by Start Period</a></li>
+</ul></li>
 </ul>
 </div>
 
@@ -1133,6 +1136,11 @@ if (nrow(validation_issues) &gt; 0L) {
   cat(&quot;Exported&quot;, n_eligible_runs, &quot;date-screened working runs (including provisional recordings) to&quot;, dashboard_path)
 }</code></pre>
 <pre><code>## Exported 71 date-screened working runs (including provisional recordings) to ../data/processed/billboard_resurgence_dashboard.csv</code></pre>
+<div id="power-bi-validation-qualifying-hot-100-runs-by-start-period" class="section level3">
+<h3>Power BI Validation: Qualifying Hot 100 Runs by Start Period</h3>
+<p>This table checks the run counts, total weeks charted, average weeks
+charted, and average peak rank for 2010–2019 and 2020–Nov. 7, 2026,
+after applying the 8-song exclusion list.</p>
 <pre class="r"><code>eligible_runs |&gt;
   filter(
     resurgence_start &gt;= as.Date(&quot;2010-01-01&quot;),
@@ -1183,6 +1191,7 @@ if (nrow(validation_issues) &gt; 0L) {
 </tr>
 </tbody>
 </table>
+</div>
 </div>
 
 
