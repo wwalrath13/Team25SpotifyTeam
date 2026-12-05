@@ -27,22 +27,23 @@ The Google Trends export contains **12,100 monthly observations across 44 song�
 
 ## Findings
 
-In our selected sample, more qualifying chart runs began from 2020 through November 7, 2026, than during 2010–2019. The more recent period also had more distinct song–artist pairs. Both patterns held after applying the title exclusions. The periods differ in length.
+In our selected sample, more qualifying chart runs began from 2020 through
+November 7, 2026, than during 2010–2019. The periods differ in length.
 
-| Resurgence start period | Runs, all eligible | Runs, six titles excluded | Distinct pairs, all eligible | Distinct pairs, six titles excluded |
+| Run start period | All eligible runs in period | Runs after title exclusions | Average weeks after exclusions | Average peak rank after exclusions |
 | --- | ---: | ---: | ---: | ---: |
-| Before 2010 | 1 | 0 | 1 | 0 |
-| 2010–2019 | 17 | 9 | 10 | 9 |
-| 2020–Nov. 7, 2026 | 53 | 35 | 32 | 27 |
-| 2026 through Nov. 7 (included above) | 12 | 12 | 12 | 12 |
+| 2010–2019 | 17 | 9 | 2.00 | 31.00 |
+| 2020–Nov. 7, 2026 | 53 | 29 | 2.66 | 31.31 |
 
-The filtered comparison excludes five Christmas titles: “All I Want for Christmas Is You,” “Mistletoe,” “It’s Beginning to Look a Lot Like Christmas,” “Santa Tell Me,” and “Underneath the Tree.” It also excludes Whitney Houston’s “The Star Spangled Banner.” The anthem’s 2001 run falls outside the two periods shown on slide 3. The distinct-pair columns count each song–artist pair once within the period shown.
+The filtered comparison applies the eight-title exclusion list in Step 04.
+The full eligible export contains 71 runs, including one that began before
+2010. The period table counts chart runs. A song–artist pair can contribute
+multiple runs.
 
-- **2026 versus the 2010s.** Through November 7, 2026 had 12 runs across 12 distinct pairs with or without the exclusions. The full 2010s had 17 runs across 10 pairs before exclusions and 9 runs across 9 pairs after exclusions.
-- **Chart performance.** After the same exclusions, qualifying runs averaged 3.26 chart weeks and an average peak rank of 26.86 from 2020 through the cutoff. For 2010–2019, the averages were 2.00 weeks and a peak rank of 31.00.
-- **Search timing.** In the earlier draft Power BI report, average relative U.S. Google search interest peaked around month 0 in both periods. This pattern still needs to be checked against the updated sample.
-
-Step 04 calculates the chart-run counts for slide 3 from the same 71 eligible runs it exports for Power BI. The dashboard counts and filters still need to be checked against that export.
+In the final Power BI report, average relative U.S. Google search interest
+peaked around the month the qualifying run began in both periods shown.
+Step 05 had enough data to compare search interest for 60 of the 71 eligible
+runs. Of those 60, 51 (85%) showed an increase.
 
 ## Limitations
 
@@ -78,7 +79,7 @@ Confirm Step 04 writes `billboard_resurgence_dashboard.csv` before running Step 
 | Team member | Contributions | Portfolio project entry |
 | --- | --- | --- |
 | **Westin Walrath** | Billboard acquisition, candidate screening, historical comparisons, and Power BI report | Pending |
-| **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | Pending |
+| **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | [ISA 401 portfolio entry](https://zdupal.github.io/portfolio/#older-song-resurgences) |
 | **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | Pending |
 
 - **Published Power BI report** · Link pending
