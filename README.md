@@ -78,8 +78,8 @@ Confirm Step 04 writes `billboard_resurgence_dashboard.csv` before running Step 
 
 | Team member | Contributions | Portfolio project entry |
 | --- | --- | --- |
-| **Westin Walrath** | Billboard acquisition, candidate screening, historical comparisons, and Power BI report | Pending |
-| **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | [ISA 401 portfolio entry](https://zdupal.github.io/portfolio/#older-song-resurgences) |
+| **Westin Walrath** | Billboard acquisition, candidate screening, historical comparisons, and Power BI report | [Portfolio](https://wwalrath13.github.io/portfolio/)
+| **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | [Portfolio](https://zdupal.github.io/portfolio/#older-song-resurgences) |
 | **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | Pending |
 
 - **Published Power BI report** · Link pending
