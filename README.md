@@ -83,4 +83,4 @@ Confirm Step 04 writes `billboard_resurgence_dashboard.csv` before running Step 
 | **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | [Portfolio](https://elizabeth-culb.github.io/portfolio/)
 
 - **Published Power BI report** · Link pending
-- **Unlisted technical walkthrough** · Link pending
+- **Unlisted technical walkthrough** · [Watch on YouTube](https://youtu.be/IsYzNKD9_G4)
