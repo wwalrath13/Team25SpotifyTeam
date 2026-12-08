@@ -11,7 +11,7 @@
 
 
 
-<title>README</title>
+<title>00 Rebuild Inputs</title>
 
 <script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
 // be compatible with the behavior of Pandoc < 2.8).
@@ -207,6 +207,83 @@ window.buildTabsets = function(tocID) {
 };
 
 </script>
+<script>
+window.initializeCodeFolding = function(show) {
+
+  // handlers for show-all and hide all
+  $("#rmd-show-all-code").click(function() {
+    $('div.r-code-collapse').each(function() {
+      $(this).collapse('show');
+    });
+  });
+  $("#rmd-hide-all-code").click(function() {
+    $('div.r-code-collapse').each(function() {
+      $(this).collapse('hide');
+    });
+  });
+
+  // index for unique code element ids
+  var currentIndex = 1;
+
+  // select all R code blocks
+  var rCodeBlocks = $('pre.r, pre.python, pre.bash, pre.sql, pre.cpp, pre.stan, pre.julia, pre.foldable');
+  rCodeBlocks.each(function() {
+    // skip if the block has fold-none class
+    if ($(this).hasClass('fold-none')) return;
+
+    // create a collapsable div to wrap the code in
+    var div = $('<div class="collapse r-code-collapse"></div>');
+    var showThis = (show || $(this).hasClass('fold-show')) && !$(this).hasClass('fold-hide');
+    var id = 'rcode-643E0F36' + currentIndex++;
+    div.attr('id', id);
+    $(this).before(div);
+    $(this).detach().appendTo(div);
+
+    // add a show code button right above
+    var showCodeText = $('<span>' + (showThis ? 'Hide' : 'Show') + '</span>');
+    var showCodeButton = $('<button type="button" class="btn btn-default btn-xs btn-secondary btn-sm code-folding-btn pull-right float-right"></button>');
+    showCodeButton.append(showCodeText);
+    showCodeButton
+        .attr('data-toggle', 'collapse')
+        .attr('data-bs-toggle', 'collapse') // BS5
+        .attr('data-target', '#' + id)
+        .attr('data-bs-target', '#' + id)   // BS5
+        .attr('aria-expanded', showThis)
+        .attr('aria-controls', id);
+
+    var buttonRow = $('<div class="row"></div>');
+    var buttonCol = $('<div class="col-md-12"></div>');
+
+    buttonCol.append(showCodeButton);
+    buttonRow.append(buttonCol);
+
+    div.before(buttonRow);
+
+    // show the div if necessary
+    if (showThis) div.collapse('show');
+
+    // update state of button on show/hide
+    //   * Change text
+    //   * add a class for intermediate states styling
+    div.on('hide.bs.collapse', function () {
+      showCodeText.text('Show');
+      showCodeButton.addClass('btn-collapsing');
+    });
+    div.on('hidden.bs.collapse', function () {
+      showCodeButton.removeClass('btn-collapsing');
+    });
+    div.on('show.bs.collapse', function () {
+      showCodeText.text('Hide');
+      showCodeButton.addClass('btn-expanding');
+    });
+    div.on('shown.bs.collapse', function () {
+      showCodeButton.removeClass('btn-expanding');
+    });
+
+  });
+
+}
+</script>
 <style type="text/css">.hljs-literal {
 color: #990073;
 }
@@ -330,6 +407,9 @@ display: none;
 </style>
 
 <!-- code folding -->
+<style type="text/css">
+.code-folding-btn { margin-bottom: 4px; }
+</style>
 
 
 
@@ -346,269 +426,172 @@ display: none;
 
 <div id="header">
 
-
-
-
-</div>
-
-
-<div id="are-older-songs-more-popular-today" class="section level1">
-<h1>Are Older Songs More Popular Today?</h1>
-<p><strong>ISA 401 Final Project · Fall 2026 · Team 25 · Section
-A</strong></p>
-<div id="project-overview" class="section level2">
-<h2>Project overview</h2>
-<p>We examine when older songs appear on the Billboard Hot 100, how long
-they stay, how high they rank, and how U.S. Google search interest
-changes around those appearances.</p>
-<p>A <strong>resurgence</strong> is a run of consecutive weekly Hot 100
-appearances that begins at least 10 years after the recording’s original
-release. Our chart history begins in 1990 and includes appearances by
-recordings released earlier. A song–artist pair can have multiple
-qualifying runs. <strong>Peak rank</strong> is the best chart position
-reached during a run, with No. 1 as the highest position.</p>
-<p>We initially explored Matt Bailey’s Generational Music Theory.
-Because the available sources rarely identified which generations drove
-a resurgence, we focused on chart appearances, chart performance, and
-search interest.</p>
-</div>
-<div id="data-sources-and-validation" class="section level2">
-<h2>Data sources and validation</h2>
-<table>
-<colgroup>
-<col width="50%" />
-<col width="50%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Source</th>
-<th>How we used it</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><a href="https://www.billboard.com/charts/hot-100/">Billboard Hot
-100</a></td>
-<td>Scraped weekly chart positions, identified candidates, and
-reconstructed consecutive chart runs. The chart history contains 192,300
-weekly chart entries across 1,923 weeks, from January 6, 1990, through
-November 7, 2026.</td>
-</tr>
-<tr class="even">
-<td><a href="https://musicbrainz.org/doc/MusicBrainz_API">MusicBrainz
-API</a></td>
-<td>Retrieved recording IDs and release information. We reviewed
-original release years and used more precise release information where
-available, accounting for alternate versions, remixes, and
-reissues.</td>
-</tr>
-<tr class="odd">
-<td><a href="https://trends.google.com/">Google Trends</a></td>
-<td>Collected monthly U.S. relative search interest. Month 0 is the
-calendar month in which a resurgence begins.</td>
-</tr>
-<tr class="even">
-<td>Published reporting</td>
-<td>Provided context for selected resurgences where supporting articles
-were available.</td>
-</tr>
-</tbody>
-</table>
-<p>We reconstructed <strong>73 candidate runs</strong> from 274
-candidate chart weeks across 42 song–artist pairs. Under the updated
-eligibility rule, <strong>71 runs across 42 distinct song–artist pairs
-qualify</strong>. Their recorded release years range from <strong>1958
-to 2015</strong>. Two runs remain pending because the available release
-information does not establish whether they began a full 10 years after
-the original release. The exact recording version remains provisional
-for 33 of the eligible pairs.</p>
-<p>When only the release year or month is known, we check the earliest
-and latest possible release dates. A run qualifies if it began at least
-10 years after the latest possible release date. A run stays pending
-when the available information leaves the 10-year threshold
-uncertain.</p>
-<p>The Google Trends export contains <strong>12,100 monthly observations
-across 44 song–artist pairs</strong>, with 275 months per pair from
-January 2004 through November 2026. Step 05 found zero duplicate
-song–month records in the monthly input. Start-month search interest was
-available for <strong>60 of the 71 qualifying chart runs</strong>. The
-remaining 11 runs had no start-month value.</p>
-</div>
-<div id="findings" class="section level2">
-<h2>Findings</h2>
-<p>In our selected sample, more qualifying chart runs began from 2020
-through November 7, 2026, than during 2010–2019. The periods differ in
-length.</p>
-<table>
-<colgroup>
-<col width="15%" />
-<col width="21%" />
-<col width="21%" />
-<col width="21%" />
-<col width="21%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Run start period</th>
-<th align="right">All eligible runs in period</th>
-<th align="right">Runs after title exclusions</th>
-<th align="right">Average weeks after exclusions</th>
-<th align="right">Average peak rank after exclusions</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>2010–2019</td>
-<td align="right">17</td>
-<td align="right">9</td>
-<td align="right">2.00</td>
-<td align="right">31.00</td>
-</tr>
-<tr class="even">
-<td>2020–Nov. 7, 2026</td>
-<td align="right">53</td>
-<td align="right">29</td>
-<td align="right">2.66</td>
-<td align="right">31.31</td>
-</tr>
-</tbody>
-</table>
-<p>The filtered comparison applies the eight-title exclusion list in
-Step 04. The full eligible export contains 71 runs, including one that
-began before 2010. The period table counts chart runs. A song–artist
-pair can contribute multiple runs.</p>
-<p>In the final Power BI report, average relative U.S. Google search
-interest peaked around the month the qualifying run began in both
-periods shown. Step 05 had enough data to compare search interest for 60
-of the 71 eligible runs. Of those 60, 51 (85%) showed an increase.</p>
-</div>
-<div id="limitations" class="section level2">
-<h2>Limitations</h2>
-<ul>
-<li>The counts describe selected candidates. Estimating older songs’
-share of the entire Hot 100 would require original-release information
-across the full chart.</li>
-<li>The periods differ in length, and the 2026 data end with the
-November 7 chart. Recurring holiday titles affect the totals.</li>
-<li>The chart history begins in 1990, so a recording’s first appearance
-in the dataset may be later than its original Hot 100 debut.</li>
-<li>Google Trends measures relative interest within each query series.
-The index describes search timing. Absolute search volume and the causes
-of resurgences require additional evidence.</li>
+<div class="btn-group pull-right float-right">
+<button type="button" class="btn btn-default btn-xs btn-secondary btn-sm dropdown-toggle" data-toggle="dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Code</span> <span class="caret"></span></button>
+<ul class="dropdown-menu dropdown-menu-right" style="min-width: 50px;">
+<li><a id="rmd-show-all-code" href="#">Show All Code</a></li>
+<li><a id="rmd-hide-all-code" href="#">Hide All Code</a></li>
 </ul>
 </div>
-<div id="reproduce-the-analysis" class="section level2">
-<h2>Reproduce the analysis</h2>
-<p>Open <code>project.Rproj</code> in RStudio and install the packages
-used by the R Markdown files.</p>
-<p>To regenerate the Billboard inputs, first run <a href="markdowns/billboard_scrape.Rmd">the Billboard scraping
-notebook</a>. If you’re using the saved Billboard files, start with <a href="markdowns/01_acquire.Rmd"><code>01_acquire.Rmd</code></a>. Use the
-saved MusicBrainz results, original-release review, and Google Trends
-export as inputs, and knit the numbered notebooks in order.</p>
+
+
+
+<h1 class="title toc-ignore">00 Rebuild Inputs</h1>
+
+</div>
+
+<div id="TOC">
+<ul>
+<li><a href="#rebuild-billboard-candidates" id="toc-rebuild-billboard-candidates">Rebuild Billboard
+candidates</a></li>
+<li><a href="#rebuild-combined-google-trends-observations" id="toc-rebuild-combined-google-trends-observations">Rebuild combined
+Google Trends observations</a></li>
+<li><a href="#save-the-rebuilt-inputs" id="toc-save-the-rebuilt-inputs">Save the rebuilt inputs</a></li>
+</ul>
+</div>
+
+<div id="rebuild-billboard-candidates" class="section level2">
+<h2>Rebuild Billboard candidates</h2>
+<p>For each exact song title and artist pair, find the first appearance
+in the saved Billboard chart history. Keep observations at least 10
+years later, using 365.2425 days per year. Step 02 adds the reviewed
+release dates after this screening step.</p>
+<pre class="r"><code>billboard &lt;- read_csv(
+  file.path(processed_dir, &quot;billboard_combined.csv&quot;),
+  col_types = cols(
+    chart_date = col_date(format = &quot;%Y-%m-%d&quot;),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+
+billboard_candidates &lt;- billboard |&gt;
+  group_by(song_title, artist_name) |&gt;
+  mutate(
+    first_chart_date_in_dataset = min(chart_date),
+    years_since_first_observed_chart =
+      as.numeric(chart_date - first_chart_date_in_dataset) / 365.2425,
+    at_least_10_years_since_first_observed_chart =
+      years_since_first_observed_chart &gt;= 10
+  ) |&gt;
+  ungroup() |&gt;
+  filter(at_least_10_years_since_first_observed_chart) |&gt;
+  mutate(
+    years_since_first_observed_chart =
+      round(years_since_first_observed_chart, 2),
+    classification = paste(
+      &quot;Candidate: 10+ years since earliest matching Billboard chart observation;&quot;,
+      &quot;original recording year unverified&quot;
+    )
+  ) |&gt;
+  select(
+    chart_date, chart_position, song_title, artist_name,
+    first_chart_date_in_dataset,
+    at_least_10_years_since_first_observed_chart,
+    years_since_first_observed_chart, classification
+  ) |&gt;
+  arrange(chart_date, chart_position)
+
+stopifnot(nrow(billboard_candidates) &gt; 0L)</code></pre>
+</div>
+<div id="rebuild-combined-google-trends-observations" class="section level2">
+<h2>Rebuild combined Google Trends observations</h2>
+<p>Use the lookup to associate each raw export with its case, song
+title, and artist. Include all cases in the lookup so Step 05 can apply
+its own analysis criteria.</p>
+<pre class="r"><code>trends_lookup &lt;- read_csv(
+  file.path(trends_dir, &quot;google_trends_lookup.csv&quot;),
+  col_types = cols(.default = col_character())
+)
+
+stop_for_problems(trends_lookup)
+
+stopifnot(
+  nrow(trends_lookup) &gt; 0L,
+  !anyNA(trends_lookup$case_id),
+  !anyDuplicated(trends_lookup$case_id)
+)
+
+trends_inputs &lt;- lapply(seq_len(nrow(trends_lookup)), function(i) {
+  case &lt;- trends_lookup[i, ]
+
+  observations &lt;- read_csv(
+    file.path(trends_dir, case$file_name),
+    col_types = cols(
+      `Month Start` = col_character(),
+      `Relative Search Interest (0 to 100)` = col_integer()
+    )
+  )
+
+  stop_for_problems(observations)
+  stopifnot(nrow(observations) &gt; 0L)
+
+  month_text &lt;- sub(
+    &quot;/([0-9]{2})$&quot;, &quot;/20\\1&quot;, trimws(observations$`Month Start`)
+  )
+
+  tibble::tibble(
+    case_id = case$case_id,
+    song_title = case$song_title,
+    artist_name = case$artist_name,
+    month_start = as.Date(month_text, format = &quot;%m/%d/%Y&quot;),
+    relative_search_interest =
+      observations$`Relative Search Interest (0 to 100)`
+  )
+})
+
+google_trends_combined &lt;- bind_rows(trends_inputs) |&gt;
+  arrange(case_id, month_start)
+
+stopifnot(
+  !anyNA(google_trends_combined$month_start),
+  all(format(google_trends_combined$month_start, &quot;%d&quot;) == &quot;01&quot;),
+  !anyNA(google_trends_combined$relative_search_interest),
+  all(between(google_trends_combined$relative_search_interest, 0L, 100L)),
+  !anyDuplicated(google_trends_combined[c(&quot;case_id&quot;, &quot;month_start&quot;)])
+)</code></pre>
+</div>
+<div id="save-the-rebuilt-inputs" class="section level2">
+<h2>Save the rebuilt inputs</h2>
+<pre class="r"><code>write_csv(
+  billboard_candidates,
+  file.path(processed_dir, &quot;billboard_older_song_candidates.csv&quot;)
+)
+
+write_csv(
+  google_trends_combined,
+  file.path(processed_dir, &quot;google_trends_combined.csv&quot;)
+)
+
+tibble::tibble(
+  file = c(
+    &quot;billboard_older_song_candidates.csv&quot;,
+    &quot;google_trends_combined.csv&quot;
+  ),
+  rows = c(nrow(billboard_candidates), nrow(google_trends_combined))
+) |&gt;
+  knitr::kable()</code></pre>
 <table>
-<colgroup>
-<col width="33%" />
-<col width="33%" />
-<col width="33%" />
-</colgroup>
 <thead>
 <tr class="header">
-<th>Step</th>
-<th>R Markdown file</th>
-<th>Purpose</th>
+<th align="left">file</th>
+<th align="right">rows</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>1</td>
-<td><a href="markdowns/01_acquire.Rmd"><code>01_acquire.Rmd</code></a></td>
-<td>Documents source acquisition and retrieves MusicBrainz recording
-metadata.</td>
+<td align="left">billboard_older_song_candidates.csv</td>
+<td align="right">274</td>
 </tr>
 <tr class="even">
-<td>2</td>
-<td><a href="markdowns/02_clean.Rmd"><code>02_clean.Rmd</code></a></td>
-<td>Standardizes inputs and prepares original-release information for
-review.</td>
-</tr>
-<tr class="odd">
-<td>3</td>
-<td><a href="markdowns/03_merge.Rmd"><code>03_merge.Rmd</code></a></td>
-<td>Matches candidate weeks to the full chart history, reconstructs
-consecutive chart runs, and applies the 10-year eligibility rule.</td>
-</tr>
-<tr class="even">
-<td>4</td>
-<td><a href="markdowns/04_validate.Rmd"><code>04_validate.Rmd</code></a></td>
-<td>Checks dates, ranks, durations, and eligibility, then exports
-eligible resurgences.</td>
-</tr>
-<tr class="odd">
-<td>5</td>
-<td><a href="markdowns/05_google_trends.Rmd"><code>05_google_trends.Rmd</code></a></td>
-<td>Validates the monthly Trends export, aligns search interest to
-resurgence start months, and writes one row per resurgence.</td>
+<td align="left">google_trends_combined.csv</td>
+<td align="right">12100</td>
 </tr>
 </tbody>
 </table>
-<p>Confirm Step 04 writes
-<code>billboard_resurgence_dashboard.csv</code> before running Step 05.
-Step 05 reads that file and <code>google_trends_combined.csv</code>,
-which contains 44 song–artist pairs, and writes
-<code>billboard_resurgence_dashboard_with_trends.csv</code>.</p>
-<div id="power-bi-inputs" class="section level3">
-<h3>Power BI inputs</h3>
-<ul>
-<li><a href="data/processed/billboard_resurgence_dashboard.csv">Eligible
-Billboard resurgences</a></li>
-<li><a href="data/processed/billboard_resurgence_dashboard_with_trends.csv">Billboard
-resurgences with Google Trends measures</a></li>
-<li><a href="data/processed/google_trends_combined.csv">Monthly Google
-Trends data</a></li>
-</ul>
-</div>
-</div>
-<div id="team-and-deliverables" class="section level2">
-<h2>Team and deliverables</h2>
-<table>
-<colgroup>
-<col width="33%" />
-<col width="33%" />
-<col width="33%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Team member</th>
-<th>Contributions</th>
-<th>Portfolio project entry</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong>Westin Walrath</strong></td>
-<td>Billboard acquisition, candidate screening, historical comparisons,
-and Power BI report</td>
-<td><a href="https://wwalrath13.github.io/portfolio/">Portfolio</a></td>
-</tr>
-<tr class="even">
-<td><strong>Zina Dupal</strong></td>
-<td>MusicBrainz acquisition, original-release review, R cleaning and
-integration, validation, and project documentation</td>
-<td><a href="https://zdupal.github.io/portfolio/#older-song-resurgences">Portfolio</a></td>
-</tr>
-<tr class="odd">
-<td><strong>Elizabeth Culbertson</strong></td>
-<td>Google Trends collection, supporting research, and presentation
-slides</td>
-<td><a href="https://elizabeth-culb.github.io/portfolio/">Portfolio</a></td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li><strong>Published Power BI report</strong> · Link pending</li>
-<li><strong>Unlisted technical walkthrough</strong> · Link pending</li>
-</ul>
-</div>
 </div>
 
 
@@ -644,6 +627,11 @@ $(document).ready(function () {
 </script>
 
 <!-- code folding -->
+<script>
+$(document).ready(function () {
+  window.initializeCodeFolding("show" === "show");
+});
+</script>
 
 
 <!-- dynamically load mathjax for compatibility with self-contained -->
