@@ -81,5 +81,5 @@ Step 04 writes `billboard_resurgence_dashboard.csv`. Step 05 reads that file and
 | **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | [Portfolio project entry](https://zdupal.github.io/portfolio/#older-song-resurgences) |
 | **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | [Portfolio](https://elizabeth-culb.github.io/portfolio/) |
 
-- **Power BI report** · [View the shared report](https://app.powerbi.com/links/PgJTGGd9gJ?ctid=4605e262-b447-4aaa-aea7-f70112a6dda8&pbi_source=linkShare)
+- **Published Power BI report** · [View the team’s report](https://app.powerbi.com/links/ph5C9yl6NQ?ctid=4605e262-b447-4aaa-aea7-f70112a6dda8&pbi_source=linkShare)
 - **Unlisted technical walkthrough** · [Watch on YouTube](https://youtu.be/IsYzNKD9_G4)
