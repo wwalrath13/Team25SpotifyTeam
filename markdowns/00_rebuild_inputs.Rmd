@@ -1,0 +1,149 @@
+---
+title: "00 Rebuild Inputs"
+output:
+  html_document:
+    toc: true
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(dplyr)
+library(readr)
+
+project_root <- if (file.exists("project.Rproj")) "." else ".."
+stopifnot(file.exists(file.path(project_root, "project.Rproj")))
+
+data_dir <- file.path(project_root, "data")
+processed_dir <- file.path(data_dir, "processed")
+trends_dir <- file.path(data_dir, "raw", "google_trends")
+```
+
+## Rebuild Billboard candidates
+
+For each exact song title and artist pair, find the first appearance in the saved Billboard chart history. Keep observations at least 10 years later, using 365.2425 days per year. Step 02 adds the reviewed release dates after this screening step.
+
+```{r billboard-candidates}
+billboard <- read_csv(
+  file.path(processed_dir, "billboard_combined.csv"),
+  col_types = cols(
+    chart_date = col_date(format = "%Y-%m-%d"),
+    chart_position = col_integer(),
+    song_title = col_character(),
+    artist_name = col_character()
+  )
+)
+
+stop_for_problems(billboard)
+
+billboard_candidates <- billboard |>
+  group_by(song_title, artist_name) |>
+  mutate(
+    first_chart_date_in_dataset = min(chart_date),
+    years_since_first_observed_chart =
+      as.numeric(chart_date - first_chart_date_in_dataset) / 365.2425,
+    at_least_10_years_since_first_observed_chart =
+      years_since_first_observed_chart >= 10
+  ) |>
+  ungroup() |>
+  filter(at_least_10_years_since_first_observed_chart) |>
+  mutate(
+    years_since_first_observed_chart =
+      round(years_since_first_observed_chart, 2),
+    classification = paste(
+      "Candidate: 10+ years since earliest matching Billboard chart observation;",
+      "original recording year unverified"
+    )
+  ) |>
+  select(
+    chart_date, chart_position, song_title, artist_name,
+    first_chart_date_in_dataset,
+    at_least_10_years_since_first_observed_chart,
+    years_since_first_observed_chart, classification
+  ) |>
+  arrange(chart_date, chart_position)
+
+stopifnot(nrow(billboard_candidates) > 0L)
+```
+
+## Rebuild combined Google Trends observations
+
+Use the lookup to associate each raw export with its case, song title, and artist. Include all cases in the lookup so Step 05 can apply its own analysis criteria.
+
+```{r google-trends}
+trends_lookup <- read_csv(
+  file.path(trends_dir, "google_trends_lookup.csv"),
+  col_types = cols(.default = col_character())
+)
+
+stop_for_problems(trends_lookup)
+
+stopifnot(
+  nrow(trends_lookup) > 0L,
+  !anyNA(trends_lookup$case_id),
+  !anyDuplicated(trends_lookup$case_id)
+)
+
+trends_inputs <- lapply(seq_len(nrow(trends_lookup)), function(i) {
+  case <- trends_lookup[i, ]
+
+  observations <- read_csv(
+    file.path(trends_dir, case$file_name),
+    col_types = cols(
+      `Month Start` = col_character(),
+      `Relative Search Interest (0 to 100)` = col_integer()
+    )
+  )
+
+  stop_for_problems(observations)
+  stopifnot(nrow(observations) > 0L)
+
+  month_text <- sub(
+    "/([0-9]{2})$", "/20\\1", trimws(observations$`Month Start`)
+  )
+
+  tibble::tibble(
+    case_id = case$case_id,
+    song_title = case$song_title,
+    artist_name = case$artist_name,
+    month_start = as.Date(month_text, format = "%m/%d/%Y"),
+    relative_search_interest =
+      observations$`Relative Search Interest (0 to 100)`
+  )
+})
+
+google_trends_combined <- bind_rows(trends_inputs) |>
+  arrange(case_id, month_start)
+
+stopifnot(
+  !anyNA(google_trends_combined$month_start),
+  all(format(google_trends_combined$month_start, "%d") == "01"),
+  !anyNA(google_trends_combined$relative_search_interest),
+  all(between(google_trends_combined$relative_search_interest, 0L, 100L)),
+  !anyDuplicated(google_trends_combined[c("case_id", "month_start")])
+)
+```
+
+## Save the rebuilt inputs
+
+```{r save-inputs}
+write_csv(
+  billboard_candidates,
+  file.path(processed_dir, "billboard_older_song_candidates.csv")
+)
+
+write_csv(
+  google_trends_combined,
+  file.path(processed_dir, "google_trends_combined.csv")
+)
+
+tibble::tibble(
+  file = c(
+    "billboard_older_song_candidates.csv",
+    "google_trends_combined.csv"
+  ),
+  rows = c(nrow(billboard_candidates), nrow(google_trends_combined))
+) |>
+  knitr::kable()
+```

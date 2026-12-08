@@ -50,15 +50,31 @@ In the Power BI report, average relative U.S. Google search interest peaked arou
 Open `project.Rproj` in RStudio. Install any missing R packages used for the analysis, optional scrape, and HTML rendering.
 
 ```r
-install.packages(c("dplyr", "httr", "jsonlite", "knitr", "readr", "rmarkdown", "rvest"))
+install.packages(c(
+  "dplyr", "httr", "jsonlite", "knitr", "readr",
+  "rmarkdown", "rvest", "stringr", "tibble"
+))
 ```
 
-To reproduce the analysis, use the saved weekly Billboard data, candidate list, MusicBrainz results, original-release review, and combined Google Trends export. Knit Steps 01–05 in order.
+Knit [00 Rebuild Inputs](markdowns/00_rebuild_inputs.Rmd) in RStudio to rebuild
+`billboard_older_song_candidates.csv` and `google_trends_combined.csv` from the
+saved weekly Billboard chart history and the 44 raw Google Trends exports.
+Then knit Steps 01–05 in order.
 
-To regenerate the **weekly Billboard chart data**, run the [Billboard scraping notebook](markdowns/billboard_scrape.Rmd). The candidate list (`billboard_older_song_candidates.csv`) and combined Google Trends export (`google_trends_combined.csv`) are supplied as saved CSVs. The workflow reads those files as inputs.
+The Billboard rebuild screens for chart appearances at least 10 years after
+the earliest observed appearance of the same title and artist in the saved
+chart history, using 365.2425 days per year. Step 02 adds the working
+original-release dates from the [release-date review](data/raw/billboard_release_date_review.csv).
+Its output records date precision and links to available MusicBrainz evidence.
+A source can corroborate a release year while the recording match remains
+provisional.
+
+To regenerate the weekly Billboard chart history itself, run the
+[Billboard scraping notebook](markdowns/billboard_scrape.Rmd).
 
 | Step | R Markdown file | Purpose |
 | --- | --- | --- |
+| 0 | [`00_rebuild_inputs.Rmd`](markdowns/00_rebuild_inputs.Rmd) | Rebuilds the Billboard candidate list and combined Google Trends export from saved inputs. |
 | 1 | [`01_acquire.Rmd`](markdowns/01_acquire.Rmd) | Documents source acquisition and retrieves MusicBrainz recording metadata. |
 | 2 | [`02_clean.Rmd`](markdowns/02_clean.Rmd) | Standardizes inputs and prepares original-release information for review. |
 | 3 | [`03_merge.Rmd`](markdowns/03_merge.Rmd) | Reconstructs consecutive runs from the full chart history and applies the 10-year eligibility rule. |
