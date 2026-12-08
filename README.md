@@ -82,5 +82,5 @@ Confirm Step 04 writes `billboard_resurgence_dashboard.csv` before running Step 
 | **Zina Dupal** | MusicBrainz acquisition, original-release review, R cleaning and integration, validation, and project documentation | [Portfolio](https://zdupal.github.io/portfolio/#older-song-resurgences) |
 | **Elizabeth Culbertson** | Google Trends collection, supporting research, and presentation slides | [Portfolio](https://elizabeth-culb.github.io/portfolio/)
 
-- **Published Power BI report** · Link pending
+- **Published Power BI report** · [Look at our report](https://app.powerbi.com/links/PgJTGGd9gJ?ctid=4605e262-b447-4aaa-aea7-f70112a6dda8&pbi_source=linkShare)
 - **Unlisted technical walkthrough** · [Watch on YouTube](https://youtu.be/IsYzNKD9_G4)
