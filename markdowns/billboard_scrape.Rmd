@@ -4,7 +4,17 @@ date: "2026-11-11"
 output: html_document
 ---
 
+```{r setup, include=FALSE}
+project_root <- if (file.exists("project.Rproj")) "." else ".."
+stopifnot(file.exists(file.path(project_root, "project.Rproj")))
+
+knitr::opts_knit$set(
+  root.dir = normalizePath(project_root, mustWork = TRUE)
+)
+```
+
 ## Load packages
+
 ```{r}
 library(rvest)
 library(dplyr)
@@ -13,6 +23,7 @@ library(stringr)
 ```
 
 ## Generate Chart Dates
+
 ```{r}
 chart_dates <- seq.Date(
   from = as.Date("1990-01-06"),
@@ -26,6 +37,7 @@ length(chart_dates)
 ```
 
 ## Create Scrape
+
 ```{r}
 scrape_billboard <- function(date) {
 
@@ -68,7 +80,11 @@ scrape_billboard <- function(date) {
 ```
 
 ## Identify if weeks are missing + folders
+
 ```{r}
+if (!file.exists("project.Rproj")) {
+  stop("Open project.Rproj and run the chunks from the project root.")
+}
 
 # Create folders
 dir.create("data/raw",
@@ -98,6 +114,7 @@ head(remaining_dates, 5)
 ```
 
 ## The actual scrape DO NOT TOUCH
+
 ```{r}
 
 # Scrape all remaining Billboard charts
@@ -139,13 +156,25 @@ for (i in seq_along(remaining_dates)) {
 ```
 
 ## Combine the charts
+
 ```{r}
+if (!file.exists("project.Rproj")) {
+  stop("Open project.Rproj and run the chunks from the project root.")
+}
+
 # Find all saved weekly CSV files
 files <- list.files(
   "data/raw",
   pattern = "^billboard_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.csv$",
   full.names = TRUE
 )
+
+expected_files <- paste0("billboard_", chart_dates, ".csv")
+missing_files <- setdiff(expected_files, basename(files))
+
+if (length(missing_files) > 0L) {
+  stop("Missing weekly chart files: ", paste(missing_files, collapse = ", "))
+}
 
 # Combine charts into one dataframe
 billboard_data <- files |>
@@ -166,24 +195,4 @@ readr::write_csv(
 # View results
 nrow(billboard_data)
 View(billboard_data)
-```
-
-```{r}
-dir.create(
-  "data/processed",
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-
-
-readr::write_csv(
-  billboard_data,
-  "data/processed/billboard_hot100_1990_2026.csv"
-)
-
-
-file.exists(
-  "data/processed/billboard_hot100_1990_2026.csv"
-)
-
 ```
