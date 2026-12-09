@@ -706,7 +706,7 @@ case_summary |&gt;
 <pre class="r"><code>case_summary |&gt;
   filter(startsWith(eligibility_status, &quot;Pending&quot;)) |&gt;
   print(n = Inf, width = Inf)</code></pre>
-<pre><code>## # A tibble: 2 × 18
+<pre><code>## # A tibble: 2 × 25
 ##   song_title                                  artist_name    release_date
 ##   &lt;chr&gt;                                       &lt;chr&gt;          &lt;chr&gt;       
 ## 1 It&#39;s Beginning To Look A Lot Like Christmas Michael Buble  2011        
@@ -735,10 +735,30 @@ case_summary |&gt;
 ##   &lt;chr&gt;               &lt;chr&gt;                    
 ## 1 2011-10-21          0                        
 ## 2 &lt;NA&gt;                1                        
-##   candidate_recording_ids             
-##   &lt;chr&gt;                               
-## 1 &lt;NA&gt;                                
-## 2 1e62185e-2731-4da4-930a-a5817962ff19</code></pre>
+##   candidate_recording_ids              date_precision reviewed_recording_url
+##   &lt;chr&gt;                                &lt;chr&gt;          &lt;chr&gt;                 
+## 1 &lt;NA&gt;                                 Year           &lt;NA&gt;                  
+## 2 1e62185e-2731-4da4-930a-a5817962ff19 Year           &lt;NA&gt;                  
+##   release_group_url                                                         
+##   &lt;chr&gt;                                                                     
+## 1 https://musicbrainz.org/release-group/dd8ce39e-9a37-4905-a7d0-41ad6b05f9a7
+## 2 &lt;NA&gt;                                                                      
+##   candidate_recording_urls                                              
+##   &lt;chr&gt;                                                                 
+## 1 https://musicbrainz.org/recording/                                    
+## 2 https://musicbrainz.org/recording/1e62185e-2731-4da4-930a-a5817962ff19
+##   independent_source_url                                               
+##   &lt;chr&gt;                                                                
+## 1 https://music.apple.com/us/song/1778249334                           
+## 2 https://music.apple.com/us/album/underneath-the-tree-single/766595515
+##   independent_review_result                 
+##   &lt;chr&gt;                                     
+## 1 Working date supported at stated precision
+## 2 Working date supported at stated precision
+##   independent_review_note                               
+##   &lt;chr&gt;                                                 
+## 1 The label-distributed recording listing supports 2011.
+## 2 The label-distributed single supports 2013.</code></pre>
 </div>
 <div id="save-the-working-merge" class="section level2">
 <h2>Save the working merge</h2>

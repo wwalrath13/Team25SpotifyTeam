@@ -710,6 +710,34 @@ release_lookup &lt;- release_lookup |&gt;
     )
   )
 
+# Attach the independent audit by the same title and artist keys.
+release_audit &lt;- read_csv(
+  &quot;../data/raw/billboard_release_date_audit.csv&quot;,
+  col_types = cols(.default = col_character())
+)
+stop_for_problems(release_audit)
+
+audit_keys &lt;- c(&quot;song_title&quot;, &quot;artist_name&quot;)
+stopifnot(
+  !anyDuplicated(release_audit[audit_keys]),
+  nrow(anti_join(release_lookup, release_audit, by = audit_keys)) == 0L,
+  nrow(anti_join(release_audit, release_lookup, by = audit_keys)) == 0L
+)
+
+release_lookup &lt;- release_lookup |&gt;
+  left_join(
+    release_audit |&gt;
+      select(
+        all_of(audit_keys), working_release_date, independent_source_url,
+        independent_review_result, independent_review_note
+      ),
+    by = audit_keys,
+    relationship = &quot;one-to-one&quot;
+  )
+
+stopifnot(all(release_lookup$release_date == release_lookup$working_release_date))
+release_lookup &lt;- release_lookup |&gt; select(-working_release_date)
+
 release_lookup |&gt;
   count(review_status) |&gt;
   knitr::kable()</code></pre>
@@ -723,11 +751,11 @@ release_lookup |&gt;
 <tbody>
 <tr class="odd">
 <td align="left">Prior pilot review</td>
-<td align="right">9</td>
+<td align="right">7</td>
 </tr>
 <tr class="even">
 <td align="left">Provisional - API year corroborated</td>
-<td align="right">26</td>
+<td align="right">23</td>
 </tr>
 <tr class="odd">
 <td align="left">Provisional - original release needs evidence</td>
@@ -737,24 +765,32 @@ release_lookup |&gt;
 <td align="left">Provisional - release-group year corroborated</td>
 <td align="right">4</td>
 </tr>
+<tr class="odd">
+<td align="left">Source reviewed — working date revised</td>
+<td align="right">5</td>
+</tr>
 </tbody>
 </table>
 <pre class="r"><code>release_lookup |&gt;
   select(song_title, artist_name, release_date, date_precision, review_status,
          review_note, reviewed_recording_url, release_group_url,
-         candidate_recording_urls) |&gt;
+         candidate_recording_urls, independent_source_url,
+         independent_review_result, independent_review_note) |&gt;
   knitr::kable()</code></pre>
 <table>
 <colgroup>
-<col width="5%" />
-<col width="6%" />
-<col width="1%" />
-<col width="1%" />
+<col width="3%" />
 <col width="4%" />
-<col width="14%" />
+<col width="0%" />
+<col width="1%" />
+<col width="3%" />
+<col width="12%" />
+<col width="4%" />
+<col width="5%" />
+<col width="33%" />
 <col width="7%" />
-<col width="7%" />
-<col width="50%" />
+<col width="3%" />
+<col width="18%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -767,6 +803,9 @@ release_lookup |&gt;
 <th align="left">reviewed_recording_url</th>
 <th align="left">release_group_url</th>
 <th align="left">candidate_recording_urls</th>
+<th align="left">independent_source_url</th>
+<th align="left">independent_review_result</th>
+<th align="left">independent_review_note</th>
 </tr>
 </thead>
 <tbody>
@@ -782,6 +821,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/1890d040-f520-4c97-88d9-ca5a8ac57faf" class="uri">https://musicbrainz.org/recording/1890d040-f520-4c97-88d9-ca5a8ac57faf</a></td>
+<td align="left"><a href="https://www.whitneyhouston.com/track/the-star-spangled-banner/" class="uri">https://www.whitneyhouston.com/track/the-star-spangled-banner/</a></td>
+<td align="left">Official release date confirmed</td>
+<td align="left">Official discography identifies the Super Bowl
+performance and February 12, 1991 U.S. release.</td>
 </tr>
 <tr class="even">
 <td align="left">I Will Always Love You</td>
@@ -796,6 +839,10 @@ original recording identity should be retained.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/55b77af9-6ae1-448c-abee-f5d3739d22cd" class="uri">https://musicbrainz.org/recording/55b77af9-6ae1-448c-abee-f5d3739d22cd</a>;
 <a href="https://musicbrainz.org/recording/74be3ea4-2e3f-4006-96ef-283d54ba4cc5" class="uri">https://musicbrainz.org/recording/74be3ea4-2e3f-4006-96ef-283d54ba4cc5</a>;
 <a href="https://musicbrainz.org/recording/bfda60fd-98b4-4295-a461-6a257c203e07" class="uri">https://musicbrainz.org/recording/bfda60fd-98b4-4295-a461-6a257c203e07</a></td>
+<td align="left"><a href="https://www.whitneyhouston.com/news/whitney-houstons-i-will-always-love-you-was-released-in-november-1992/" class="uri">https://www.whitneyhouston.com/news/whitney-houstons-i-will-always-love-you-was-released-in-november-1992/</a></td>
+<td align="left">Official single date confirmed</td>
+<td align="left">The official Whitney Houston chronology explicitly
+dates the single to November 3, 1992.</td>
 </tr>
 <tr class="odd">
 <td align="left">All I Want For Christmas Is You</td>
@@ -808,20 +855,30 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/a6fab057-cf3a-4456-950e-d3edaf219326" class="uri">https://musicbrainz.org/recording/a6fab057-cf3a-4456-950e-d3edaf219326</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/merry-christmas/585972750" class="uri">https://music.apple.com/us/album/merry-christmas/585972750</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Merry Christmas album listing supports 1994.</td>
 </tr>
 <tr class="even">
 <td align="left">Only Time</td>
 <td align="left">Enya</td>
-<td align="left">2000-10</td>
-<td align="left">Month</td>
-<td align="left">Provisional - API year corroborated</td>
-<td align="left">Exact-title API candidate(s) corroborate year; inspect
-featured credits and version before approval.</td>
+<td align="left">2000</td>
+<td align="left">Year</td>
+<td align="left">Source reviewed — working date revised</td>
+<td align="left">The original-version metadata supports 2000. The
+submitted October month was unsupported by the sources reviewed; use
+year precision rather than assume a first-release month.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/8559ffee-7af9-4e15-bc17-a6e5c72c6c0f" class="uri">https://musicbrainz.org/recording/8559ffee-7af9-4e15-bc17-a6e5c72c6c0f</a>;
 <a href="https://musicbrainz.org/recording/a54d144b-f0a0-4fc2-a3d2-da5af06553c6" class="uri">https://musicbrainz.org/recording/a54d144b-f0a0-4fc2-a3d2-da5af06553c6</a>;
 <a href="https://musicbrainz.org/recording/f1b22c0a-942a-4eb8-b837-0589564fbb8e" class="uri">https://musicbrainz.org/recording/f1b22c0a-942a-4eb8-b837-0589564fbb8e</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/441173635" class="uri">https://music.apple.com/us/song/441173635</a></td>
+<td align="left">Original album year documented; earliest month
+unresolved</td>
+<td align="left">The original-version metadata supports 2000. The
+submitted October month was unsupported by the sources reviewed; use
+year precision rather than assume a first-release month.</td>
 </tr>
 <tr class="odd">
 <td align="left">Work It</td>
@@ -835,6 +892,9 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/0d7837e0-1604-4f76-be04-c22b675cf215" class="uri">https://musicbrainz.org/recording/0d7837e0-1604-4f76-be04-c22b675cf215</a>;
 <a href="https://musicbrainz.org/recording/b932ee93-bf21-4215-b91d-afedc9568eaf" class="uri">https://musicbrainz.org/recording/b932ee93-bf21-4215-b91d-afedc9568eaf</a></td>
+<td align="left"><a href="https://en.wikipedia.org/wiki/Work_It_%28Missy_Elliott_song%29" class="uri">https://en.wikipedia.org/wiki/Work_It_%28Missy_Elliott_song%29</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Original single history supports 2002.</td>
 </tr>
 <tr class="even">
 <td align="left">Get Ur Freak On</td>
@@ -852,6 +912,10 @@ featured credits and version before approval.</td>
 <a href="https://musicbrainz.org/recording/c51a70d6-a61c-40ad-83cb-ec91b41b6b04" class="uri">https://musicbrainz.org/recording/c51a70d6-a61c-40ad-83cb-ec91b41b6b04</a>;
 <a href="https://musicbrainz.org/recording/e3a40b42-df32-4126-b90d-42090cb35eb3" class="uri">https://musicbrainz.org/recording/e3a40b42-df32-4126-b90d-42090cb35eb3</a>;
 <a href="https://musicbrainz.org/recording/fa19916a-6e02-43c2-8dc3-54acc63930b0" class="uri">https://musicbrainz.org/recording/fa19916a-6e02-43c2-8dc3-54acc63930b0</a></td>
+<td align="left"><a href="https://www.worldradiohistory.com/Archive-All-Music/Archive-RandR/2000s/2001/RR-2001-03-09.pdf#page=79" class="uri">https://www.worldradiohistory.com/Archive-All-Music/Archive-RandR/2000s/2001/RR-2001-03-09.pdf#page=79</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Rock Hall catalogues the Elektra recording;
+contemporary March 2001 trade coverage documents the single.</td>
 </tr>
 <tr class="odd">
 <td align="left">1999</td>
@@ -864,6 +928,9 @@ original recording identity should be retained.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/392bd99f-4f36-4e5c-adbd-7287ab92c381" class="uri">https://musicbrainz.org/recording/392bd99f-4f36-4e5c-adbd-7287ab92c381</a></td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://musicbrainz.org/release-group/e3717997-768a-3c3f-9d9d-add8cb139625" class="uri">https://musicbrainz.org/release-group/e3717997-768a-3c3f-9d9d-add8cb139625</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">MusicBrainz lists the US single on 1982-09-24.</td>
 </tr>
 <tr class="even">
 <td align="left">My Boo</td>
@@ -876,15 +943,21 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/efece8c6-08c1-46ca-95e4-7689417301dc" class="uri">https://musicbrainz.org/recording/efece8c6-08c1-46ca-95e4-7689417301dc</a></td>
+<td align="left"><a href="https://centipedia.org/articles/my-boo-ghost-town-dj-s-song" class="uri">https://centipedia.org/articles/my-boo-ghost-town-dj-s-song</a></td>
+<td align="left">Conflicting or earlier release evidence</td>
+<td align="left">Sources report the charting release in 1996; the
+MusicBrainz artist discography also lists a 1995 entry. Resolve the
+issue and recording.</td>
 </tr>
 <tr class="odd">
 <td align="left">Numb</td>
 <td align="left">Linkin Park</td>
-<td align="left">2003-09-08</td>
-<td align="left">Day</td>
-<td align="left">Prior pilot review</td>
-<td align="left">Date carried forward from prior verified-case input;
-original recording identity should be retained.</td>
+<td align="left">2003-03</td>
+<td align="left">Month</td>
+<td align="left">Source reviewed — working date revised</td>
+<td align="left">Meteora includes Numb and was released in March 2003.
+Uses month precision because the original album day can differ by
+territory. The September date was for the later single.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/352dd518-23cd-4c5a-9551-ba02097b177b" class="uri">https://musicbrainz.org/recording/352dd518-23cd-4c5a-9551-ba02097b177b</a></td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/352dd518-23cd-4c5a-9551-ba02097b177b" class="uri">https://musicbrainz.org/recording/352dd518-23cd-4c5a-9551-ba02097b177b</a>;
@@ -892,6 +965,11 @@ original recording identity should be retained.</td>
 <a href="https://musicbrainz.org/recording/93b4150b-7e00-4a44-9de2-483abbbee5e7" class="uri">https://musicbrainz.org/recording/93b4150b-7e00-4a44-9de2-483abbbee5e7</a>;
 <a href="https://musicbrainz.org/recording/a9919c7b-745b-45dd-ad08-daf9387a40ec" class="uri">https://musicbrainz.org/recording/a9919c7b-745b-45dd-ad08-daf9387a40ec</a>;
 <a href="https://musicbrainz.org/recording/e2b94fa4-63aa-4866-8a88-84b95677fcc8" class="uri">https://musicbrainz.org/recording/e2b94fa4-63aa-4866-8a88-84b95677fcc8</a></td>
+<td align="left"><a href="https://www.lpassociation.com/discography.php" class="uri">https://www.lpassociation.com/discography.php</a></td>
+<td align="left">Original album month documented</td>
+<td align="left">Meteora includes Numb and was released in March 2003.
+Uses month precision because the original album day can differ by
+territory. The September date was for the later single.</td>
 </tr>
 <tr class="even">
 <td align="left">In The End</td>
@@ -905,6 +983,10 @@ confirmation.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/release-group/b5b4bb4b-8ba5-3acf-88cb-4cae2699d8da" class="uri">https://musicbrainz.org/release-group/b5b4bb4b-8ba5-3acf-88cb-4cae2699d8da</a></td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/hybrid-theory/528436018" class="uri">https://music.apple.com/us/album/hybrid-theory/528436018</a></td>
+<td align="left">Original album year confirmed</td>
+<td align="left">The label-distributed album listing places the track on
+Hybrid Theory in 2000. This supports the working year.</td>
 </tr>
 <tr class="odd">
 <td align="left">Bohemian Rhapsody</td>
@@ -917,6 +999,9 @@ original recording identity should be retained.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/b1a9c0e9-d987-4042-ae91-78d6a3267d69" class="uri">https://musicbrainz.org/recording/b1a9c0e9-d987-4042-ae91-78d6a3267d69</a></td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/6781027645" class="uri">https://music.apple.com/us/song/6781027645</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata gives 1975-10-31.</td>
 </tr>
 <tr class="even">
 <td align="left">Ruff Ryders’ Anthem</td>
@@ -929,6 +1014,10 @@ original recording identity should be retained.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/028434cd-6f5f-4781-acc5-0c62d69249dc" class="uri">https://musicbrainz.org/recording/028434cd-6f5f-4781-acc5-0c62d69249dc</a></td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1444087555" class="uri">https://music.apple.com/us/song/1444087555</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed It’s Dark and Hell Is Hot track
+metadata gives 1998-05-05.</td>
 </tr>
 <tr class="odd">
 <td align="left">Party Up (Up In Here)</td>
@@ -941,6 +1030,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/20908ceb-25aa-49eb-94df-089a49e000c1" class="uri">https://musicbrainz.org/recording/20908ceb-25aa-49eb-94df-089a49e000c1</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/and-then-there-was-x/1436069035" class="uri">https://music.apple.com/us/album/and-then-there-was-x/1436069035</a></td>
+<td align="left">Original album day documented</td>
+<td align="left">The Def Jam album listing includes this track and dates
+the album to December 21, 1999. This documents album availability.</td>
 </tr>
 <tr class="even">
 <td align="left">X Gon’ Give It To Ya</td>
@@ -954,6 +1047,10 @@ confirmation.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/release-group/2b8f4886-9d95-4453-9693-f866f2704abd" class="uri">https://musicbrainz.org/release-group/2b8f4886-9d95-4453-9693-f866f2704abd</a></td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://en.wikipedia.org/wiki/X_Gon%27_Give_It_to_Ya" class="uri">https://en.wikipedia.org/wiki/X_Gon%27_Give_It_to_Ya</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The release history reports a December 2002 single
+before the 2003 soundtrack.</td>
 </tr>
 <tr class="odd">
 <td align="left">It’s Beginning To Look A Lot Like Christmas</td>
@@ -967,6 +1064,10 @@ confirmation.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/release-group/dd8ce39e-9a37-4905-a7d0-41ad6b05f9a7" class="uri">https://musicbrainz.org/release-group/dd8ce39e-9a37-4905-a7d0-41ad6b05f9a7</a></td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1778249334" class="uri">https://music.apple.com/us/song/1778249334</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The label-distributed recording listing supports
+2011.</td>
 </tr>
 <tr class="even">
 <td align="left">Mistletoe</td>
@@ -980,18 +1081,25 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/2ec351ee-7a05-492a-8382-3ad3d6f320d6" class="uri">https://musicbrainz.org/recording/2ec351ee-7a05-492a-8382-3ad3d6f320d6</a>;
 <a href="https://musicbrainz.org/recording/35c4a2ff-bc1b-4c4b-af1a-e61a417b8ac4" class="uri">https://musicbrainz.org/recording/35c4a2ff-bc1b-4c4b-af1a-e61a417b8ac4</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1541888015" class="uri">https://music.apple.com/us/song/1541888015</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata gives 2011-10-17.</td>
 </tr>
 <tr class="odd">
 <td align="left">Still D.R.E.</td>
 <td align="left">Dr. Dre Featuring Snoop Dogg</td>
-<td align="left">1999-11-16</td>
+<td align="left">1999-10-03</td>
 <td align="left">Day</td>
-<td align="left">Provisional - API year corroborated</td>
-<td align="left">Exact-title API candidate(s) corroborate year; inspect
-featured credits and version before approval.</td>
+<td align="left">Source reviewed — working date revised</td>
+<td align="left">The label-distributed single carrying the Snoop Dogg
+credit lists October 3, 1999, earlier than the November album date.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/c7237bf7-910f-4959-af6d-0f0f8ebdaa20" class="uri">https://musicbrainz.org/recording/c7237bf7-910f-4959-af6d-0f0f8ebdaa20</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1664986528" class="uri">https://music.apple.com/us/song/1664986528</a></td>
+<td align="left">Earlier single date documented</td>
+<td align="left">The label-distributed single carrying the Snoop Dogg
+credit lists October 3, 1999, earlier than the November album date.</td>
 </tr>
 <tr class="even">
 <td align="left">The Next Episode</td>
@@ -1004,6 +1112,11 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/e9e419f3-a36d-46e0-83d0-b97bea8957eb" class="uri">https://musicbrainz.org/recording/e9e419f3-a36d-46e0-83d0-b97bea8957eb</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1444157225" class="uri">https://music.apple.com/us/song/1444157225</a></td>
+<td align="left">Album date and featured artist confirmed</td>
+<td align="left">The label-distributed track listing ties the Snoop Dogg
+recording to Dr. Dre’s 2001 album dated November 16, 1999. This is the
+album date.</td>
 </tr>
 <tr class="odd">
 <td align="left">Lose Yourself</td>
@@ -1021,6 +1134,9 @@ featured credits and version before approval.</td>
 <a href="https://musicbrainz.org/recording/9dafcad3-d292-4c2e-84ad-36f14714c288" class="uri">https://musicbrainz.org/recording/9dafcad3-d292-4c2e-84ad-36f14714c288</a>;
 <a href="https://musicbrainz.org/recording/a7d75d8e-ebbe-40bb-acb8-b4327bc7041c" class="uri">https://musicbrainz.org/recording/a7d75d8e-ebbe-40bb-acb8-b4327bc7041c</a>;
 <a href="https://musicbrainz.org/recording/cf76fae2-4169-47e7-8665-06b2f976c979" class="uri">https://musicbrainz.org/recording/cf76fae2-4169-47e7-8665-06b2f976c979</a></td>
+<td align="left"><a href="https://musicbrainz.org/release-group/88df7110-f219-3821-83b8-56443eaa34c3" class="uri">https://musicbrainz.org/release-group/88df7110-f219-3821-83b8-56443eaa34c3</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">MusicBrainz documents a 2002 single release.</td>
 </tr>
 <tr class="even">
 <td align="left">Sure Thing</td>
@@ -1033,6 +1149,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/f7eb64ad-8148-4c96-9d53-5096176fa8ab" class="uri">https://musicbrainz.org/recording/f7eb64ad-8148-4c96-9d53-5096176fa8ab</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/all-i-want-is-you/439618070" class="uri">https://music.apple.com/us/album/all-i-want-is-you/439618070</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The original album listing supports 2010-11-30 for the
+album containing the track.</td>
 </tr>
 <tr class="odd">
 <td align="left">Umbrella</td>
@@ -1051,6 +1171,10 @@ featured credits and version before approval.</td>
 <a href="https://musicbrainz.org/recording/cabdb5fb-f276-43f9-9e6b-1da7591b3624" class="uri">https://musicbrainz.org/recording/cabdb5fb-f276-43f9-9e6b-1da7591b3624</a>;
 <a href="https://musicbrainz.org/recording/cfa55e1a-e277-48e8-ba3e-4a3731893c81" class="uri">https://musicbrainz.org/recording/cfa55e1a-e277-48e8-ba3e-4a3731893c81</a>;
 <a href="https://musicbrainz.org/recording/e4b29b8a-a132-4349-ab52-3e4447e6baf4" class="uri">https://musicbrainz.org/recording/e4b29b8a-a132-4349-ab52-3e4447e6baf4</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/umbrella-single-feat-ja%C3%BF-z-single/1445004680" class="uri">https://music.apple.com/us/album/umbrella-single-feat-ja%C3%BF-z-single/1445004680</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed single metadata identifies both
+artists and supports 2007.</td>
 </tr>
 <tr class="even">
 <td align="left">Diamonds</td>
@@ -1065,6 +1189,10 @@ original recording identity should be retained.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/6f964e8c-ae56-4bcd-8a7c-1b80b848d9fb" class="uri">https://musicbrainz.org/recording/6f964e8c-ae56-4bcd-8a7c-1b80b848d9fb</a>;
 <a href="https://musicbrainz.org/recording/9077d216-6a67-43d8-bf4f-0efe83dac8bc" class="uri">https://musicbrainz.org/recording/9077d216-6a67-43d8-bf4f-0efe83dac8bc</a>;
 <a href="https://musicbrainz.org/recording/f2f5c143-6281-4759-ba04-ee4273795ea7" class="uri">https://musicbrainz.org/recording/f2f5c143-6281-4759-ba04-ee4273795ea7</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/diamonds-single/1444320940" class="uri">https://music.apple.com/us/album/diamonds-single/1444320940</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed single metadata gives
+2012-09-26.</td>
 </tr>
 <tr class="odd">
 <td align="left">We Found Love</td>
@@ -1081,18 +1209,29 @@ credit.</td>
 <a href="https://musicbrainz.org/recording/6a762fac-1266-4859-b5a8-55cf60dffccb" class="uri">https://musicbrainz.org/recording/6a762fac-1266-4859-b5a8-55cf60dffccb</a>;
 <a href="https://musicbrainz.org/recording/70b75f40-442e-48b2-a41e-6b7490b73fbe" class="uri">https://musicbrainz.org/recording/70b75f40-442e-48b2-a41e-6b7490b73fbe</a>;
 <a href="https://musicbrainz.org/recording/c58bf099-1334-43ea-a4dd-4bac112a15d4" class="uri">https://musicbrainz.org/recording/c58bf099-1334-43ea-a4dd-4bac112a15d4</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1440758945" class="uri">https://music.apple.com/us/song/1440758945</a></td>
+<td align="left">Label-distributed track date corroborated</td>
+<td align="left">The label-distributed track listing identifies Rihanna
+and Calvin Harris and displays September 22, 2011, matching the working
+date.</td>
 </tr>
 <tr class="even">
 <td align="left">Party In The U.S.A.</td>
 <td align="left">Miley Cyrus</td>
-<td align="left">2009-07-14</td>
+<td align="left">2009-08-04</td>
 <td align="left">Day</td>
-<td align="left">Provisional - API year corroborated</td>
-<td align="left">Exact-title API candidate(s) corroborate year; inspect
-featured credits and version before approval.</td>
+<td align="left">Source reviewed — working date revised</td>
+<td align="left">Uses the date listed on the label-distributed single.
+The previous July date was not supported by the commercial release
+listing; this does not establish the first broadcast or preview.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/c2656d9f-ed39-46a6-ae6c-9a1cadd48ebc" class="uri">https://musicbrainz.org/recording/c2656d9f-ed39-46a6-ae6c-9a1cadd48ebc</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/party-in-the-u-s-a-single/1445007710" class="uri">https://music.apple.com/us/album/party-in-the-u-s-a-single/1445007710</a></td>
+<td align="left">Commercial single date documented</td>
+<td align="left">Uses the date listed on the label-distributed single.
+The previous July date was not supported by the commercial release
+listing; this does not establish the first broadcast or preview.</td>
 </tr>
 <tr class="odd">
 <td align="left">Underneath The Tree</td>
@@ -1105,6 +1244,9 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/1e62185e-2731-4da4-930a-a5817962ff19" class="uri">https://musicbrainz.org/recording/1e62185e-2731-4da4-930a-a5817962ff19</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/underneath-the-tree-single/766595515" class="uri">https://music.apple.com/us/album/underneath-the-tree-single/766595515</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The label-distributed single supports 2013.</td>
 </tr>
 <tr class="even">
 <td align="left">Rockin’ Around The Christmas Tree</td>
@@ -1117,6 +1259,10 @@ search; verify original album or single.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://www.grammy.com/news/brenda-lee-rockin-around-the-christmas-tree-interview-feature/" class="uri">https://www.grammy.com/news/brenda-lee-rockin-around-the-christmas-tree-interview-feature/</a></td>
+<td align="left">Original release year confirmed</td>
+<td align="left">Recording Academy artist interview identifies the first
+release in 1958. The working year is supported.</td>
 </tr>
 <tr class="odd">
 <td align="left">The Christmas Song (Merry Christmas To You)</td>
@@ -1129,6 +1275,13 @@ recordings exist. Confirm charted version.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://www.loc.gov/static/programs/national-recording-preservation-board/documents/The-Christmas-Song_Torme.pdf" class="uri">https://www.loc.gov/static/programs/national-recording-preservation-board/documents/The-Christmas-Song_Torme.pdf</a></td>
+<td align="left">1961 version supported; charted version
+provisional</td>
+<td align="left">The Library of Congress distinguishes the 1961 stereo
+recording from earlier recordings. MusicBrainz lists later Hot 100
+appearances against the 1961 version: <a href="https://musicbrainz.org/release/1d0bf79a-7f38-4520-a337-c7079acba4cc" class="uri">https://musicbrainz.org/release/1d0bf79a-7f38-4520-a337-c7079acba4cc</a>.
+Billboard recording-level identification remains open.</td>
 </tr>
 <tr class="even">
 <td align="left">Yeah!</td>
@@ -1141,6 +1294,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/4f595ab5-18bb-4007-b17d-066a0e704234" class="uri">https://musicbrainz.org/recording/4f595ab5-18bb-4007-b17d-066a0e704234</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1743019205" class="uri">https://music.apple.com/us/song/1743019205</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata identifies the
+featured artists and supports 2004.</td>
 </tr>
 <tr class="odd">
 <td align="left">Bye Bye Bye</td>
@@ -1156,6 +1313,10 @@ original recording identity should be retained.</td>
 <a href="https://musicbrainz.org/recording/5aa053a9-5b84-418f-bb3c-d61df67b3880" class="uri">https://musicbrainz.org/recording/5aa053a9-5b84-418f-bb3c-d61df67b3880</a>;
 <a href="https://musicbrainz.org/recording/71b371c0-956e-4f5c-ae99-0e3e740ffd8d" class="uri">https://musicbrainz.org/recording/71b371c0-956e-4f5c-ae99-0e3e740ffd8d</a>;
 <a href="https://musicbrainz.org/recording/874a0cff-65ab-42d2-98c7-347750470a2d" class="uri">https://musicbrainz.org/recording/874a0cff-65ab-42d2-98c7-347750470a2d</a></td>
+<td align="left"><a href="https://music.apple.com/us/album/bye-bye-bye-single/1760831197" class="uri">https://music.apple.com/us/album/bye-bye-bye-single/1760831197</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed single metadata gives
+2000-01-17.</td>
 </tr>
 <tr class="even">
 <td align="left">Thriller</td>
@@ -1168,6 +1329,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/8403caf8-3714-46da-934c-1fe91a049540" class="uri">https://musicbrainz.org/recording/8403caf8-3714-46da-934c-1fe91a049540</a></td>
+<td align="left"><a href="https://www.michaeljackson.com/albums/thriller/" class="uri">https://www.michaeljackson.com/albums/thriller/</a></td>
+<td align="left">Album month confirmed; exact day secondary</td>
+<td align="left">Official tracklist supports November 1982. Paul
+McCartney Project documents November 30 for the UK album release: <a href="https://www.the-paulmccartney-project.com/album/thriller/" class="uri">https://www.the-paulmccartney-project.com/album/thriller/</a>.</td>
 </tr>
 <tr class="odd">
 <td align="left">Santa Tell Me</td>
@@ -1180,6 +1345,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/23b8b7c9-79fd-48c9-85d0-ea82e2b0718b" class="uri">https://musicbrainz.org/recording/23b8b7c9-79fd-48c9-85d0-ea82e2b0718b</a></td>
+<td align="left"><a href="https://musicbrainz.org/release-group/9ea755e5-f4a7-495a-bea7-c1d55ac6eed4" class="uri">https://musicbrainz.org/release-group/9ea755e5-f4a7-495a-bea7-c1d55ac6eed4</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed original single metadata gives
+2014-11-24.</td>
 </tr>
 <tr class="even">
 <td align="left">Courtesy Of The Red, White And Blue (The Angry
@@ -1193,18 +1362,27 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/2ee17385-8083-4a0a-86bd-9da80ee2cf12" class="uri">https://musicbrainz.org/recording/2ee17385-8083-4a0a-86bd-9da80ee2cf12</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1648063963" class="uri">https://music.apple.com/us/song/1648063963</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata supports 2002.</td>
 </tr>
 <tr class="odd">
 <td align="left">Mama, I’m Coming Home</td>
 <td align="left">Ozzy Osbourne</td>
-<td align="left">1991-11-08</td>
+<td align="left">1991-09-17</td>
 <td align="left">Day</td>
-<td align="left">Prior pilot review</td>
-<td align="left">Date carried forward from prior verified-case input;
-original recording identity should be retained.</td>
+<td align="left">Source reviewed — working date revised</td>
+<td align="left">The official discography dates No More Tears to
+September 17, 1991 and lists this track. This precedes the working
+November single date.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/d80564cc-5013-48f1-adc5-3966bf66d002" class="uri">https://musicbrainz.org/recording/d80564cc-5013-48f1-adc5-3966bf66d002</a></td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://www.ozzy.com/archives/music/no-more-tears" class="uri">https://www.ozzy.com/archives/music/no-more-tears</a></td>
+<td align="left">Earlier album date documented</td>
+<td align="left">The official discography dates No More Tears to
+September 17, 1991 and lists this track. This precedes the working
+November single date.</td>
 </tr>
 <tr class="even">
 <td align="left">Trap Queen</td>
@@ -1217,6 +1395,10 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/39fc36c2-fcc2-46f5-8e9c-46c2eb3296ed" class="uri">https://musicbrainz.org/recording/39fc36c2-fcc2-46f5-8e9c-46c2eb3296ed</a></td>
+<td align="left"><a href="https://www.washingtonpost.com/news/arts-and-entertainment/wp/2015/06/19/the-rise-and-reign-of-fetty-waps-trap-queen/" class="uri">https://www.washingtonpost.com/news/arts-and-entertainment/wp/2015/06/19/the-rise-and-reign-of-fetty-waps-trap-queen/</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Contemporary reporting dates the original SoundCloud
+stream to March 2014.</td>
 </tr>
 <tr class="odd">
 <td align="left">Beauty And A Beat</td>
@@ -1231,6 +1413,10 @@ Believe album version, not remixes.</td>
 <td align="left"><a href="https://musicbrainz.org/recording/1b81c17f-8e3b-4cd5-8714-7a44f76b58ed" class="uri">https://musicbrainz.org/recording/1b81c17f-8e3b-4cd5-8714-7a44f76b58ed</a>;
 <a href="https://musicbrainz.org/recording/73adf8ff-99a9-4036-a6d2-d168b5f627f3" class="uri">https://musicbrainz.org/recording/73adf8ff-99a9-4036-a6d2-d168b5f627f3</a>;
 <a href="https://musicbrainz.org/recording/b545d84c-be3d-4c23-acc7-ab3eae089f62" class="uri">https://musicbrainz.org/recording/b545d84c-be3d-4c23-acc7-ab3eae089f62</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1440650961" class="uri">https://music.apple.com/us/song/1440650961</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed Believe track metadata supports 2012
+and identifies Nicki Minaj.</td>
 </tr>
 <tr class="even">
 <td align="left">Baby</td>
@@ -1249,6 +1435,10 @@ featured credits and version before approval.</td>
 <a href="https://musicbrainz.org/recording/aaf58fd5-4df8-47cd-b07e-47bd4206f158" class="uri">https://musicbrainz.org/recording/aaf58fd5-4df8-47cd-b07e-47bd4206f158</a>;
 <a href="https://musicbrainz.org/recording/c513357f-b575-45a9-aea0-5163df93d7b8" class="uri">https://musicbrainz.org/recording/c513357f-b575-45a9-aea0-5163df93d7b8</a>;
 <a href="https://musicbrainz.org/recording/ee6d9954-eab4-4eb7-abda-673ce2812a8e" class="uri">https://musicbrainz.org/recording/ee6d9954-eab4-4eb7-abda-673ce2812a8e</a></td>
+<td align="left"><a href="https://musicbrainz.org/release/09b73bc6-67b6-4dd4-b86d-b2dc3fbead6c/details" class="uri">https://musicbrainz.org/release/09b73bc6-67b6-4dd4-b86d-b2dc3fbead6c/details</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The MusicBrainz single entry identifies the Ludacris
+recording and supports 2010.</td>
 </tr>
 <tr class="odd">
 <td align="left">Confident</td>
@@ -1261,6 +1451,10 @@ date differs. Verify first official release.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/2d399bba-09ce-4e13-a8f7-d3741ed279cf" class="uri">https://musicbrainz.org/recording/2d399bba-09ce-4e13-a8f7-d3741ed279cf</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1440861880" class="uri">https://music.apple.com/us/song/1440861880</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed Journals metadata supports 2013 and
+identifies Chance the Rapper.</td>
 </tr>
 <tr class="even">
 <td align="left">Billie Jean</td>
@@ -1273,6 +1467,11 @@ search; verify original album or single.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://www.michaeljackson.com/albums/thriller/" class="uri">https://www.michaeljackson.com/albums/thriller/</a></td>
+<td align="left">Original album year confirmed</td>
+<td align="left">Official artist discography lists this track on
+Thriller in November 1982. Supports the working year at album-release
+precision.</td>
 </tr>
 <tr class="odd">
 <td align="left">Chicken Fried</td>
@@ -1285,6 +1484,13 @@ exists. Confirm recording version.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/4d18d9aa-4c5a-4e25-95fe-6cc34eacc93b" class="uri">https://musicbrainz.org/recording/4d18d9aa-4c5a-4e25-95fe-6cc34eacc93b</a></td>
+<td align="left"><a href="https://sites.dwrl.utexas.edu/countrymusic/music/chicken-fried/" class="uri">https://sites.dwrl.utexas.edu/countrymusic/music/chicken-fried/</a></td>
+<td align="left">2008 version supported; charted version
+provisional</td>
+<td align="left">The University of Texas course project distinguishes
+the earlier Home Grown version and the re-recorded chart hit. Confirm
+the Hot 100 recording against a primary release source before
+approving.</td>
 </tr>
 <tr class="even">
 <td align="left">American Kids</td>
@@ -1297,6 +1503,9 @@ featured credits and version before approval.</td>
 <td align="left">NA</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/46dfa792-9e2f-4283-ab7b-c2300a99820b" class="uri">https://musicbrainz.org/recording/46dfa792-9e2f-4283-ab7b-c2300a99820b</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1687347526" class="uri">https://music.apple.com/us/song/1687347526</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata supports 2014.</td>
 </tr>
 <tr class="odd">
 <td align="left">Wonderwall</td>
@@ -1310,6 +1519,9 @@ confirmation.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/release-group/cc7e6348-cc55-31fa-aeb2-748a46a81cb3" class="uri">https://musicbrainz.org/release-group/cc7e6348-cc55-31fa-aeb2-748a46a81cb3</a></td>
 <td align="left"><a href="https://musicbrainz.org/recording/" class="uri">https://musicbrainz.org/recording/</a></td>
+<td align="left"><a href="https://musicbrainz.org/release/651ff2cd-fb55-4447-b938-315251e49f00" class="uri">https://musicbrainz.org/release/651ff2cd-fb55-4447-b938-315251e49f00</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">The MusicBrainz single listing supports 1995.</td>
 </tr>
 <tr class="even">
 <td align="left">Lush Life</td>
@@ -1323,6 +1535,9 @@ original recording identity should be retained.</td>
 <td align="left">NA</td>
 <td align="left"><a href="https://musicbrainz.org/recording/ce47e11c-e35a-4870-8bb0-c39233721367" class="uri">https://musicbrainz.org/recording/ce47e11c-e35a-4870-8bb0-c39233721367</a>;
 <a href="https://musicbrainz.org/recording/ea31f8e4-9925-40dd-b37d-bd37ef3918c6" class="uri">https://musicbrainz.org/recording/ea31f8e4-9925-40dd-b37d-bd37ef3918c6</a></td>
+<td align="left"><a href="https://music.apple.com/us/song/1744737584?l=en-US" class="uri">https://music.apple.com/us/song/1744737584?l=en-US</a></td>
+<td align="left">Working date supported at stated precision</td>
+<td align="left">Label-distributed track metadata gives 2015-06-05.</td>
 </tr>
 </tbody>
 </table>

@@ -19,7 +19,12 @@ We initially explored Matt Bailey’s Generational Music Theory. Because the ava
 | [Google Trends](https://trends.google.com/) | Collected monthly U.S. relative search interest. Month 0 is the calendar month in which a qualifying run began. |
 | Published reporting | Provided context for selected resurgences where supporting articles were available. |
 
-We reconstructed **73 candidate runs** from 274 candidate chart weeks across 42 song–artist pairs. Of those, **71 runs across 42 distinct pairs** met the 10-year eligibility rule. Their recorded release years range from **1958 to 2015**. Two runs remain pending because the available release information leaves the 10-year threshold uncertain. The exact recording version remains provisional for 33 eligible pairs.
+We reconstructed 73 candidate runs from 274 chart weeks across 42 song–artist pairs. Of those runs, 71 met the 10-year eligibility rule and two remain pending because the available dates leave eligibility uncertain.
+
+We reviewed release-date evidence for all 42 song–artist pairs and revised
+five working dates. Some recording versions and exact release dates remain
+provisional. The [release-date audit](data/raw/billboard_release_date_audit.csv)
+documents the sources, review findings, and remaining discrepancies.
 
 When only the release year or month is available, we check the earliest and latest possible release dates. A run qualifies if it began at least 10 years after the latest possible release date. If the possible dates leave eligibility uncertain, the run stays pending.
 
@@ -63,9 +68,11 @@ Then knit Steps 01–05 in order.
 
 The Billboard rebuild screens for chart appearances at least 10 years after
 the earliest observed appearance of the same title and artist in the saved
-chart history, using 365.2425 days per year. Step 02 adds the working
-original-release dates from the [release-date review](data/raw/billboard_release_date_review.csv).
-Its output records date precision and links to available MusicBrainz evidence.
+chart history, using 365.2425 days per year. Step 02 reads the working original-release dates from the
+[release-date review](data/raw/billboard_release_date_review.csv) and joins
+the [release-date audit](data/raw/billboard_release_date_audit.csv) by song
+title and artist. The output includes date precision, source links, and
+row-level review findings.
 A source can corroborate a release year while the recording match remains
 provisional.
 

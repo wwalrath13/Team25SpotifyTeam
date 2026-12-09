@@ -243,6 +243,34 @@ release_lookup <- release_lookup |>
     )
   )
 
+# Attach the independent audit by the same title and artist keys.
+release_audit <- read_csv(
+  "../data/raw/billboard_release_date_audit.csv",
+  col_types = cols(.default = col_character())
+)
+stop_for_problems(release_audit)
+
+audit_keys <- c("song_title", "artist_name")
+stopifnot(
+  !anyDuplicated(release_audit[audit_keys]),
+  nrow(anti_join(release_lookup, release_audit, by = audit_keys)) == 0L,
+  nrow(anti_join(release_audit, release_lookup, by = audit_keys)) == 0L
+)
+
+release_lookup <- release_lookup |>
+  left_join(
+    release_audit |>
+      select(
+        all_of(audit_keys), working_release_date, independent_source_url,
+        independent_review_result, independent_review_note
+      ),
+    by = audit_keys,
+    relationship = "one-to-one"
+  )
+
+stopifnot(all(release_lookup$release_date == release_lookup$working_release_date))
+release_lookup <- release_lookup |> select(-working_release_date)
+
 release_lookup |>
   count(review_status) |>
   knitr::kable()
@@ -250,7 +278,8 @@ release_lookup |>
 release_lookup |>
   select(song_title, artist_name, release_date, date_precision, review_status,
          review_note, reviewed_recording_url, release_group_url,
-         candidate_recording_urls) |>
+         candidate_recording_urls, independent_source_url,
+         independent_review_result, independent_review_note) |>
   knitr::kable()
 
 write_csv(
